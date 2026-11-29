@@ -28,7 +28,7 @@ services:
     staticPublishPath: frontend/dist
     envVars:
       - key: VITE_API_BASE_URL
-        value: https://pulsenet-api.onrender.com
+        value: https://pulsenet-api-jjxh.onrender.com
     routes:
       - type: rewrite
         source: /*
