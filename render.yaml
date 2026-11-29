@@ -20,6 +20,8 @@ services:
         value: https://pulsenet-dashboard.onrender.com
       - key: SEED_DEMO_DATA
         value: "false"
+      - key: SEED_SAMPLE_ACCOUNTS
+        value: "true"
 
   - type: web
     name: pulsenet-dashboard

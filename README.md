@@ -116,9 +116,13 @@ data.
    open `https://pulsenet-dashboard.onrender.com`. If you change service
    names/domains, update `CORS_ORIGINS` on the API and
    `VITE_API_BASE_URL` on the dashboard, then redeploy.
-3. Keep `SEED_DEMO_DATA=false`. Local database records are not copied to the
-   cloud. Patients can create patient accounts on the site; public signup
-   cannot create clinician accounts. In the Render API Shell, run
+3. Keep `SEED_DEMO_DATA=false`. The Blueprint separately enables
+   `SEED_SAMPLE_ACCOUNTS` to add three clearly labeled synthetic doctors and
+   three synthetic patients. Their randomly generated passwords are stored
+   only as hashes and are never displayed or logged; these accounts are for
+   dashboard demonstration, not sign-in. Patient signup remains available on
+   the site, while public signup cannot create clinician accounts. In the
+   Render API Shell, run
    `python backend/provision_user.py <username> --name "<clinician name>"` to
    provision a clinician account securely.
 4. In the same Shell, run

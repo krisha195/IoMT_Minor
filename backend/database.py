@@ -3,9 +3,34 @@ import psycopg2.extras
 from dotenv import load_dotenv
 import os
 import json
+import secrets
 from security import hash_password
 
 load_dotenv(os.path.join(os.path.dirname(__file__), '.env'))
+
+def seed_sample_accounts(cursor):
+    if os.getenv("SEED_SAMPLE_ACCOUNTS", "false").lower() not in {"1", "true", "yes"}:
+        return
+
+    users = [
+        ("Demo Doctor 1", "demo-doctor-1", "doctor"),
+        ("Demo Doctor 2", "demo-doctor-2", "doctor"),
+        ("Demo Doctor 3", "demo-doctor-3", "doctor"),
+        ("Demo Patient 1", "demo-patient-1", "patient"),
+        ("Demo Patient 2", "demo-patient-2", "patient"),
+        ("Demo Patient 3", "demo-patient-3", "patient"),
+    ]
+    for name, username, role in users:
+        cursor.execute("SELECT 1 FROM patients WHERE username = %s", (username,))
+        if cursor.fetchone() is not None:
+            continue
+        cursor.execute(
+            """INSERT INTO patients (name, username, password, role)
+               VALUES (%s, %s, %s, %s)
+               ON CONFLICT (username) DO NOTHING""",
+            (name, username, hash_password(secrets.token_urlsafe(32)), role),
+        )
+
 
 def get_db():
     database_url = os.getenv('DATABASE_URL')
@@ -208,6 +233,8 @@ def init_db():
             created_at TIMESTAMPTZ DEFAULT NOW()
         );
     """)
+
+    seed_sample_accounts(c)
 
     if os.getenv("SEED_DEMO_DATA", "false").lower() not in {"1", "true", "yes"}:
         conn.commit()
