@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Optional, List, Dict, Any
 
 class VitalsPayload(BaseModel):
@@ -16,7 +16,12 @@ class VitalsPayload(BaseModel):
 class LoginRequest(BaseModel):
     username: str
     password: str = Field(min_length=6, max_length=72)
-    role: Optional[str] = 'patient'
+
+class SignupRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=3, max_length=64)
+    password: str = Field(min_length=12, max_length=72)
 
 class MessageRequest(BaseModel):
     sender_id: int

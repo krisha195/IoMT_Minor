@@ -3,12 +3,16 @@ import json
 import requests
 import time
 import sys
+import os
 
 COM_PORT = "COM3"
 BAUD_RATE = 115200
 API_URL = "http://localhost:8001/api/vitals"
+DEVICE_API_TOKEN = os.getenv("DEVICE_API_TOKEN")
 
 def run_bridge():
+    if not DEVICE_API_TOKEN:
+        raise RuntimeError("Set DEVICE_API_TOKEN to a provisioned device token before starting the bridge.")
     print("=" * 65)
     print("  PULSENET HARDWARE SERIAL BRIDGE (COM3 -> DASHBOARD)")
     print(f"  Port: {COM_PORT} @ {BAUD_RATE} baud")
@@ -36,7 +40,12 @@ def run_bridge():
             if line.startswith("{") and line.endswith("}"):
                 try:
                     payload = json.loads(line)
-                    res = requests.post(API_URL, json=payload, timeout=2)
+                    res = requests.post(
+                        API_URL,
+                        json=payload,
+                        headers={"X-Device-Token": DEVICE_API_TOKEN},
+                        timeout=2,
+                    )
                     if res.status_code == 200:
                         data = res.json()
                         hr = payload.get('hr')

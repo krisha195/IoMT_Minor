@@ -6,7 +6,7 @@ import './Login.css'
 export default function Signup() {
   const [form, setForm] = useState({
     username: '', password: '', confirm: '',
-    name: '', age: '', gender: 'Male', role: 'patient'
+    name: '', age: '', gender: 'Male'
   })
   const [error, setError]     = useState('')
   const [loading, setLoading] = useState(false)
@@ -18,11 +18,11 @@ export default function Signup() {
     e.preventDefault()
     setError('')
     if (form.password !== form.confirm) return setError('Passwords do not match')
-    if (form.password.length < 6) return setError('Password must be at least 6 characters')
+    if (form.password.length < 12) return setError('Password must be at least 12 characters')
     setLoading(true)
     try {
       const { data } = await api.post('/api/signup', {
-        username: form.username, password: form.password, role: form.role
+        username: form.username, password: form.password
       })
       await api.put(`/api/profile/${data.patient_id}`,
         { name: form.name || form.username, age: parseInt(form.age) || null, gender: form.gender },
@@ -40,8 +40,6 @@ export default function Signup() {
     }
   }
 
-  const isDoctor = form.role === 'doctor'
-
   return (
     <div className="login-bg">
       <div className="login-card" style={{ maxWidth: 500 }}>
@@ -56,31 +54,14 @@ export default function Signup() {
           </div>
         </Link>
 
-        <h2>Create an Account</h2>
-        <p>Register as a patient or clinician on the IoMT platform</p>
-
-        {/* Role Segmented Control */}
-        <div style={{
-          display: 'flex', gap: 4, marginBottom: 20,
-          background: 'var(--bg-subtle)', borderRadius: 'var(--radius-md)', padding: 4,
-          border: '1px solid var(--border-default)'
-        }}>
-          {[['patient','🧑 Patient Account'],['doctor','👨‍⚕️ Clinician / Doctor']].map(([r, label]) => (
-            <button key={r} type="button" onClick={() => setForm(f => ({ ...f, role: r }))} style={{
-              flex: 1, padding: '9px 12px', borderRadius: 'var(--radius-sm)', border: 'none', cursor: 'pointer',
-              fontSize: 13, fontWeight: form.role === r ? 600 : 500, transition: 'all 0.15s ease',
-              background: form.role === r ? '#ffffff' : 'transparent',
-              color: form.role === r ? 'var(--primary)' : 'var(--text-muted)',
-              boxShadow: form.role === r ? 'var(--shadow-xs)' : 'none'
-            }}>{label}</button>
-          ))}
-        </div>
+        <h2>Create a Patient Account</h2>
+        <p>Patient accounts can be created here. Clinician accounts are provisioned by an administrator.</p>
 
         <form onSubmit={submit}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div className="form-group">
-              <label>{isDoctor ? 'Doctor Name' : 'Full Name'}</label>
-              <input placeholder={isDoctor ? 'Dr. Sharma' : 'e.g. Rahul Mehta'} value={form.name} onChange={set('name')} />
+              <label>Full Name</label>
+              <input placeholder="e.g. Rahul Mehta" value={form.name} onChange={set('name')} />
             </div>
             <div className="form-group">
               <label>Age</label>
@@ -108,17 +89,17 @@ export default function Signup() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div className="form-group">
               <label>Password</label>
-              <input type="password" placeholder="Min 6 chars" value={form.password} onChange={set('password')} required />
+              <input type="password" placeholder="At least 12 characters" value={form.password} onChange={set('password')} minLength={12} required />
             </div>
             <div className="form-group">
               <label>Confirm Password</label>
-              <input type="password" placeholder="Repeat password" value={form.confirm} onChange={set('confirm')} required />
+              <input type="password" placeholder="Repeat password" value={form.confirm} onChange={set('confirm')} minLength={12} required />
             </div>
           </div>
 
           {error && <p className="error-msg">{error}</p>}
           <button className="login-btn" type="submit" disabled={loading}>
-            {loading ? 'Creating account...' : `Create ${isDoctor ? 'Doctor' : 'Patient'} Account`}
+            {loading ? 'Creating account...' : 'Create Patient Account'}
           </button>
         </form>
 

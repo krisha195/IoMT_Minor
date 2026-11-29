@@ -63,22 +63,6 @@ export default function Login() {
           </button>
         </form>
 
-        <div className="demo-creds">
-          <div className="demo-creds-title">Demo Accounts (Click to Fill)</div>
-          <div className="demo-chip" onClick={() => setForm({ username: 'doctor', password: 'doctor123' })}>
-            <span><strong>👨‍⚕️ Doctor Portal</strong> (Dr. Sharma)</span>
-            <code>doctor</code>
-          </div>
-          <div className="demo-chip" onClick={() => setForm({ username: 'patient1', password: 'patient123' })}>
-            <span><strong>🏥 Patient 1</strong> (Post-Op Recovery)</span>
-            <code>patient1</code>
-          </div>
-          <div className="demo-chip" onClick={() => setForm({ username: 'patient2', password: 'pass123' })}>
-            <span><strong>📡 Patient 2</strong> (Standard Telemetry)</span>
-            <code>patient2</code>
-          </div>
-        </div>
-
         <p style={{ textAlign: 'center', marginTop: 20, color: 'var(--text-muted)', fontSize: 13 }}>
           New to the platform?{' '}
           <Link to="/signup" style={{ color: 'var(--primary)', fontWeight: 600, textDecoration: 'none' }}>

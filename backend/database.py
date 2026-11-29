@@ -65,6 +65,14 @@ def init_db():
             finger_detected BOOLEAN DEFAULT TRUE
         );
 
+        CREATE TABLE IF NOT EXISTS device_credentials (
+            id SERIAL PRIMARY KEY,
+            patient_id INTEGER NOT NULL REFERENCES patients(id),
+            token_hash CHAR(64) UNIQUE NOT NULL,
+            enabled BOOLEAN NOT NULL DEFAULT TRUE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
         -- Add columns if vitals table already existed without them
         ALTER TABLE vitals ADD COLUMN IF NOT EXISTS ax REAL DEFAULT 0;
         ALTER TABLE vitals ADD COLUMN IF NOT EXISTS ay REAL DEFAULT 0;

@@ -9,6 +9,12 @@ export function getWebSocketUrl(path) {
   return url.toString()
 }
 
+export function createAuthenticatedWebSocket(path) {
+  const user = JSON.parse(localStorage.getItem('user') || 'null')
+  if (!user?.token) throw new Error('Sign in before opening a live connection')
+  return new WebSocket(getWebSocketUrl(path), ['pulsenet', user.token])
+}
+
 const api = axios.create({ baseURL: apiBaseURL })
 
 api.interceptors.request.use(cfg => {

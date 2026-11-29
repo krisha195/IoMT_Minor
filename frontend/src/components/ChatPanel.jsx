@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import api, { getWebSocketUrl } from '../api'
+import api, { createAuthenticatedWebSocket } from '../api'
 
 function Avatar({ name, color }) {
   return (
@@ -44,7 +44,7 @@ export default function ChatPanel({ currentUserId, otherUserId, otherName }) {
     if (!currentUserId || !otherUserId) return
 
     wsRef.current?.close()
-    const socket = new WebSocket(getWebSocketUrl(`/ws/chat/${currentUserId}`))
+    const socket = createAuthenticatedWebSocket(`/ws/chat/${currentUserId}`)
     wsRef.current = socket
 
     socket.onopen = () => setWsConnected(true)
@@ -83,7 +83,7 @@ export default function ChatPanel({ currentUserId, otherUserId, otherName }) {
     if (!input.trim() || !otherUserId || !currentUserId) return
 
     if (Number(currentUserId) === Number(otherUserId)) {
-      alert("Notice: You are signed into the same user ID in this tab. To test two-way live chat between doctor and patient, open an Incognito window and log in as the patient (patient1 / patient123).")
+      alert("You are signed into the same user ID in this tab. To test two-way live chat, sign in as the other account in a separate browser profile.")
       return
     }
 
@@ -144,7 +144,7 @@ export default function ChatPanel({ currentUserId, otherUserId, otherName }) {
 
       {isSelfChat && (
         <div style={{ background: '#fffbeb', borderBottom: '1px solid #fde68a', padding: '10px 16px', color: '#92400e', fontSize: 12 }}>
-          ⚠️ <strong>Single-Browser Session Detected:</strong> Both sides are sharing ID #{currentUserId}. To test real two-way live chat between doctor and patient, open an <strong>Incognito Window</strong> to sign in as the patient (patient1 / patient123) while keeping the doctor tab open here.
+          ⚠️ <strong>Single-Browser Session Detected:</strong> Both sides are sharing ID #{currentUserId}. To test two-way live chat, sign in as the other account in a separate browser profile.
         </div>
       )}
 

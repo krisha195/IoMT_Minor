@@ -1,4 +1,4 @@
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Depends
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Depends, Header
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
@@ -15,8 +15,9 @@ from models import (
     VitalsPayload, LoginRequest, MessageRequest, CareStatusUpdate,
     CareTaskCreate, MedicationCreate, ReconciliationResolve,
     SurgeryHistoryCreate, MilestoneUpdate, AssessmentCreate,
-    CaregiverLink, CopilotQuery
+    CaregiverLink, CopilotQuery, SignupRequest
 )
+from device_auth import find_device_patient_id
 from ml_inference import infer_vitals, infer_fall
 from alert_engine import check_alerts, calculate_motion_aware_risk, CLINICAL
 from ai_advisor import (
@@ -52,12 +53,12 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/login")
 # ── WebSocket Manager ─────────────────────────────────────────────────────────
 class ConnectionManager:
     def __init__(self):
-        self.alert_clients: List[WebSocket] = []
+        self.alert_clients: Dict[WebSocket, dict] = {}
         self.chat_clients: Dict[int, List[WebSocket]] = {}
 
-    async def connect_alerts(self, ws: WebSocket):
-        await ws.accept()
-        self.alert_clients.append(ws)
+    async def connect_alerts(self, ws: WebSocket, user: dict):
+        await ws.accept(subprotocol="pulsenet")
+        self.alert_clients[ws] = user
 
     async def connect_chat(self, ws: WebSocket, user_id: int):
         await ws.accept()
@@ -66,8 +67,7 @@ class ConnectionManager:
         self.chat_clients[user_id].append(ws)
 
     def disconnect_alerts(self, ws: WebSocket):
-        if ws in self.alert_clients:
-            self.alert_clients.remove(ws)
+        self.alert_clients.pop(ws, None)
 
     def disconnect_chat(self, user_id: int, ws: Optional[WebSocket] = None):
         if user_id in self.chat_clients:
@@ -80,14 +80,16 @@ class ConnectionManager:
 
     async def broadcast_alert(self, data: dict):
         dead = []
-        for ws in list(self.alert_clients):
+        patient_id = str(data.get("patient_id", ""))
+        for ws, user in list(self.alert_clients.items()):
+            if user.get("role") != "doctor" and user.get("sub") != patient_id:
+                continue
             try:
                 await ws.send_text(json.dumps(data))
             except:
                 dead.append(ws)
         for ws in dead:
-            if ws in self.alert_clients:
-                self.alert_clients.remove(ws)
+            self.alert_clients.pop(ws, None)
 
     async def send_chat(self, user_id: int, data: dict):
         clients = list(self.chat_clients.get(user_id, []))
@@ -107,6 +109,10 @@ manager = ConnectionManager()
 def startup():
     init_db()
 
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
 # ── Auth & Permissions ────────────────────────────────────────────────────────
 def create_token(data: dict):
     payload = data.copy()
@@ -118,6 +124,35 @@ def get_current_user(token: str = Depends(oauth2_scheme)):
         return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid token")
+
+def authenticate_device(
+    device_token: Optional[str] = Header(default=None, alias="X-Device-Token"),
+) -> int:
+    if not device_token:
+        raise HTTPException(status_code=401, detail="Device credentials required")
+    db = get_db()
+    try:
+        patient_id = find_device_patient_id(device_token, db)
+    finally:
+        db.close()
+    if patient_id is None:
+        raise HTTPException(status_code=401, detail="Invalid device credentials")
+    return patient_id
+
+def authenticate_websocket(websocket: WebSocket) -> Optional[dict]:
+    protocols = [
+        item.strip()
+        for item in websocket.headers.get("sec-websocket-protocol", "").split(",")
+    ]
+    if len(protocols) != 2 or protocols[0] != "pulsenet":
+        return None
+    try:
+        user = jwt.decode(protocols[1], SECRET_KEY, algorithms=[ALGORITHM])
+    except JWTError:
+        return None
+    if not user.get("sub") or user.get("role") not in {"patient", "doctor"}:
+        return None
+    return user
 
 def check_patient_access(user: dict, patient_id: int, db=None):
     role = user.get("role")
@@ -148,10 +183,10 @@ def verify_recovery_eligibility(patient_id: int, db, allow_completed: bool = Tru
     return status
 
 @app.post("/api/signup")
-def signup(req: LoginRequest):
+def signup(req: SignupRequest):
     db = get_db()
     c  = db.cursor()
-    role = req.role if req.role in ('patient', 'doctor') else 'patient'
+    role = "patient"
     try:
         c.execute(
             """INSERT INTO patients (name,age,gender,username,password,role,care_status)
@@ -270,7 +305,12 @@ def _process_vitals(payload: VitalsPayload):
         db.close()
 
 @app.post("/api/vitals")
-async def receive_vitals(payload: VitalsPayload):
+async def receive_vitals(
+    payload: VitalsPayload,
+    device_patient_id: int = Depends(authenticate_device),
+):
+    if payload.patient_id != device_patient_id:
+        raise HTTPException(status_code=403, detail="Device is not assigned to this patient")
     loop = asyncio.get_running_loop()
     ts, vitals_result, fall_result, alerts, motion_score, motion_status, finger_detected = await loop.run_in_executor(
         None, partial(_process_vitals, payload)
@@ -1198,7 +1238,11 @@ async def send_message(req: MessageRequest, user=Depends(get_current_user)):
 # ── WebSockets ────────────────────────────────────────────────────────────────
 @app.websocket("/ws/alerts")
 async def ws_alerts(websocket: WebSocket):
-    await manager.connect_alerts(websocket)
+    user = authenticate_websocket(websocket)
+    if user is None:
+        await websocket.close(code=1008)
+        return
+    await manager.connect_alerts(websocket, user)
     try:
         while True:
             await asyncio.sleep(30)
@@ -1207,6 +1251,10 @@ async def ws_alerts(websocket: WebSocket):
 
 @app.websocket("/ws/chat/{user_id}")
 async def ws_chat(websocket: WebSocket, user_id: int):
+    user = authenticate_websocket(websocket)
+    if user is None or user.get("sub") != str(user_id):
+        await websocket.close(code=1008)
+        return
     await manager.connect_chat(websocket, user_id)
     try:
         while True:

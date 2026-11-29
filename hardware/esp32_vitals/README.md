@@ -39,59 +39,46 @@ Looking at the flat face of the LM35 (with "LM35" text facing you):
 1. Open **Arduino IDE**.
 2. Go to **Tools > Board > esp32 > DOIT ESP32 DEVKIT V1** (or your ESP32 board model).
 3. Open **Sketch > Include Library > Manage Libraries...**
-4. Search for:
-   * **SparkFun MAX3010x Pulse and Proximity Sensor Library** by SparkFun
-   * Click **Install**.
-   *(No extra libraries required for LM35 or HTTP POST — they use built-in ESP32 core libraries `WiFi.h`, `HTTPClient.h`, `Wire.h`).*
+4. Search for **SparkFun MAX3010x Pulse and Proximity Sensor Library** by SparkFun and install it.
+   *(Wi-Fi setup, LM35, and HTTP POST use the ESP32 Arduino core.)*
 
----
+## 3. Start the local application
 
-## 3. Configure the Sketch (`esp32_vitals.ino`)
+For local testing, the computer running the backend and the ESP32 must be on the same trusted Wi-Fi/LAN.
 
-Open [`hardware/esp32_vitals/esp32_vitals.ino`](file:///c:/Users/patel%20krisha/Desktop/Minor/Minor_Project_New/hardware/esp32_vitals/esp32_vitals.ino) and update lines 29–37:
-
-```cpp
-// 1. Enter your Wi-Fi details (ESP32 and laptop must be on the same Wi-Fi network)
-const char* WIFI_SSID     = "TP-Link_FA50";     // or your Mobile Hotspot
-const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
-
-// 2. Set the API URL with your computer's local IPv4 address (Port 8001 is required!)
-const char* API_URL = "http://192.168.0.103:8001/api/vitals";
-
-// 3. Set target Patient ID (2 = Rahul Mehta, 3 = Priya Singh)
-const int PATIENT_ID = 2;
-```
-
-> **Note on your Computer's Local IP**:
-> If your laptop is on Wi-Fi, open PowerShell and type `ipconfig`. Find your **IPv4 Address** (e.g. `192.168.1.x` or `10.143.203.94`) and update `API_URL`.
-
----
-
-## 4. Run the Software & Hardware in Complete Sync
-
-1. **Stop the Python Simulator** (so real hardware takes over):
-   If you have the software simulator running in the background, you can stop it so all readings come purely from your physical ESP32.
-2. **Backend Server is Listening**:
-   The backend is configured to accept requests from any device on your local Wi-Fi:
+1. Configure PostgreSQL and `backend/.env` using the root project README.
+2. From the `backend` directory, start the API:
    ```powershell
    py -3.11 -m uvicorn main:app --host 0.0.0.0 --port 8001
    ```
-3. **Upload Sketch to ESP32**:
-   - Plug your ESP32 into your computer via USB.
-   - Select your COM port in **Tools > Port**.
-   - Click **Upload** (arrow icon).
-4. **Open Serial Monitor**:
-   - Open **Tools > Serial Monitor** set to **115200 baud**.
-   - You will see:
-     ```text
-     [Wi-Fi] Connected successfully!
-     [OK] MAX30102 Pulse Oximeter initialized.
-     [OK] LM35 Temperature sensor configured on GPIO 34.
-     [READY] Place your finger on the MAX30102 sensor to begin.
-     ```
-5. **View Live in Browser**:
-   Open [`http://localhost:5173/patient`](http://localhost:5173/patient) (or login as `patient1` / `patient123`).
-   Place your finger gently on the MAX30102 sensor. You will immediately see:
-   - Live Heart Rate and SpO₂ graphing on the dashboard.
-   - Live temperature from LM35 updating in real time.
-   - AI suggestions and risk assessment reflecting your real-world body readings.
+3. In a second terminal, start the frontend:
+   ```powershell
+   cd frontend
+   npm run dev -- --host 0.0.0.0
+   ```
+4. Add the exact dashboard origin (for example `http://192.168.1.20:5173`) to `CORS_ORIGINS` in `backend/.env`, then restart the API. Allow ports 8001 and 5173 through Windows Firewall for **Private** networks only.
+5. Find the backend computer's IPv4 address with `ipconfig`. Do not use `localhost` as the ESP32's backend host; on the ESP32, `localhost` refers to the board itself.
+
+## 4. Flash and provision the ESP32
+
+1. Open [`esp32_vitals.ino`](./esp32_vitals.ino), select the correct ESP32 board and COM port, and upload the sketch. No Wi-Fi password or backend address needs to be edited into the source.
+2. Open **Tools > Serial Monitor** at **115200 baud**. On first setup, the ESP32 prints a unique setup-network name, temporary password, and setup-page address.
+3. From a phone or computer, join that `PulseNet-Setup-...` Wi-Fi network. The password is shown only in the USB Serial Monitor. Open the printed address (usually `http://192.168.4.1`) in a browser.
+4. Enter:
+   - The owner's Wi-Fi name and password (use a 2.4 GHz network).
+   - `http://<backend-computer-LAN-IP>:8001/api/vitals`
+   - The patient's actual database ID. Do not assume it is `2`; check the database or login response.
+   - A device token created for that patient with `python backend/provision_device.py create <patient-id>`.
+5. Save the settings. The ESP32 stores Wi-Fi and device settings in its non-volatile preferences and reconnects on later boots. To change them, send `C` in the Serial Monitor to reopen setup.
+6. Place a finger on the MAX30102 and check Serial Monitor for successful HTTP uploads. Open the frontend on the same LAN and log into the matching patient account.
+
+Stop `backend/simulator.py` while validating physical readings; it sends synthetic readings to the same API. For direct Wi-Fi uploads, do not also run `hardware/serial_bridge.py`.
+
+## 5. Network and sensor limitations
+
+- For global deployments, use the backend's HTTPS URL and a per-device token. The firmware validates server certificates using the ESP32 trust bundle. Create/revoke tokens with `backend/provision_device.py`; never put tokens in source control or share them in screenshots/logs.
+- Plain HTTP is only for a trusted private LAN pilot. Do not forward the local backend port from your router.
+- The setup portal's temporary password is printed over USB Serial. Treat access to the board/serial connection as physical access to its network setup.
+- Device settings, including the upload token, are stored in ESP32 NVS. Anyone with physical access and suitable hardware tools may be able to extract flash contents.
+- MAX30102 readings depend on finger contact and motion. The LM35 measures its local sensor temperature, not core body temperature; the firmware also uses a fallback when its reading is outside its configured range. Validate readings against appropriate reference equipment.
+- This prototype is not a medical diagnostic or emergency-monitoring device.

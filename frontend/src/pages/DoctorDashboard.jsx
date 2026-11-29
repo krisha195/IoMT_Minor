@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
-import api, { getWebSocketUrl } from '../api'
+import api, { createAuthenticatedWebSocket } from '../api'
 import Sidebar from '../components/Sidebar'
 import VitalCard from '../components/VitalCard'
 import VitalsChart from '../components/VitalsChart'
@@ -52,7 +52,7 @@ export default function DoctorDashboard() {
 
   useEffect(() => {
     loadPatients()
-    wsRef.current = new WebSocket(getWebSocketUrl('/ws/alerts'))
+    wsRef.current = createAuthenticatedWebSocket('/ws/alerts')
     wsRef.current.onmessage = e => {
       try {
         const msg = JSON.parse(e.data)

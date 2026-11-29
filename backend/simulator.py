@@ -8,6 +8,8 @@ BASE = os.path.dirname(__file__)
 sys.path.append(BASE)
 
 API_URL = "http://localhost:8001/api/vitals"
+DEVICE_API_TOKEN = os.getenv("DEVICE_API_TOKEN")
+SIMULATOR_PATIENT_ID = os.getenv("SIMULATOR_PATIENT_ID")
 
 def get_patient_list():
     try:
@@ -91,15 +93,28 @@ def simulate_vitals(p: dict, t: int) -> dict:
     }
 
 if __name__ == "__main__":
-    print(f"Simulator running -- streaming for {len(PATIENTS)} patients to {API_URL}")
-    for p in PATIENTS:
-        print(f"  • Patient {p['patient_id']}: base_hr={p['base_hr']}, base_spo2={p['base_spo2']}, base_temp={p['base_temp']}°C")
+    if not DEVICE_API_TOKEN or not SIMULATOR_PATIENT_ID:
+        raise SystemExit("Set DEVICE_API_TOKEN and SIMULATOR_PATIENT_ID for an authorized simulator device.")
+    try:
+        patient_id = int(SIMULATOR_PATIENT_ID)
+    except ValueError as exc:
+        raise SystemExit("SIMULATOR_PATIENT_ID must be a positive patient ID.") from exc
+    PATIENTS = [p for p in PATIENTS if p["patient_id"] == patient_id]
+    if not PATIENTS:
+        raise SystemExit(f"Patient {patient_id} does not exist.")
+
+    print(f"Simulator running for patient {patient_id} to {API_URL}")
     t = 0
     while True:
         for p in PATIENTS:
             payload = simulate_vitals(p, t)
             try:
-                r = requests.post(API_URL, json=payload, timeout=5)
+                r = requests.post(
+                    API_URL,
+                    json=payload,
+                    headers={"X-Device-Token": DEVICE_API_TOKEN},
+                    timeout=5,
+                )
                 status_txt = f"HR={payload['hr']} SpO2={payload['spo2']}% Temp={payload['temperature']}°C Motion={payload['motion_status']}"
                 print(f"P{payload['patient_id']} {status_txt} -> {r.status_code}")
             except Exception as e:

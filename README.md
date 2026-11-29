@@ -73,41 +73,72 @@ system.
 ## Setup
 
 Create `backend/.env` from `backend/.env.example`, then configure PostgreSQL
-and the secrets on that machine. Install and start the application:
+and the secrets on that machine. For LAN hardware access, add the dashboard's
+LAN origin to `CORS_ORIGINS` and allow ports 8001 and 5173 through the host's
+firewall for private networks only.
 
 ```powershell
+# Terminal 1
 cd backend
-pip install -r requirements.txt
-python -m uvicorn main:app --host 127.0.0.1 --port 8001
-
-cd ../frontend
-npm install
-npm run dev
+py -3.11 -m pip install -r requirements.txt
+py -3.11 -m uvicorn main:app --host 0.0.0.0 --port 8001
 ```
 
-For hardware use, update the ESP32 Wi-Fi credentials and backend IP using
-`hardware/esp32_vitals/README.md`, then flash
-`hardware/esp32_vitals/esp32_vitals.ino`.
+```powershell
+# Terminal 2
+cd frontend
+npm install
+npm run dev -- --host 0.0.0.0
+```
 
-## Render deployment
+For hardware use, flash
+[`hardware/esp32_vitals/esp32_vitals.ino`](./hardware/esp32_vitals/esp32_vitals.ino)
+create a patient-bound token with `python backend/provision_device.py create <patient-id>`,
+then provision its Wi-Fi, backend URL, patient ID, and token through the setup portal
+described in [`hardware/esp32_vitals/README.md`](./hardware/esp32_vitals/README.md).
 
-Deploy the backend as a Web Service from the repository root:
+## Global deployment on Render
 
-- Build command: `pip install -r backend/requirements.txt`
-- Start command: `cd backend && python -m uvicorn main:app --host 0.0.0.0 --port $PORT`
-- Environment: set `SECRET_KEY`, `DATABASE_URL` (the PostgreSQL internal URL),
-  and `CORS_ORIGINS` (the deployed frontend origin).
+The root [`render.yaml`](./render.yaml) Blueprint defines an HTTPS API, a
+globally distributed static dashboard, and a private PostgreSQL database in
+Singapore. The API plan is sized for TensorFlow model loading. The API and
+database plans are paid; review Render's current pricing before creating these
+resources. Do not select an expiring/free database for persistent monitoring
+data.
 
-Deploy `frontend/` as a Static Site with `npm install && npm run build`,
-publish `dist`, and set `VITE_API_BASE_URL` to the backend's HTTPS URL. Add a
-rewrite from `/*` to `/index.html` for the client-side routes. Render's free
-PostgreSQL databases expire after 30 days; use a durable database plan for
-ongoing production data.
+1. Push the reviewed project to a GitHub repository you control, then create a
+   Render Blueprint connected to that repository and select `render.yaml`.
+   Review the resources and costs before confirming creation. If either
+   `pulsenet-api` or `pulsenet-dashboard` is unavailable, update its name and
+   the corresponding URLs in the Blueprint before deployment.
+2. Wait for the database, API, and static site deployments. Verify
+   `https://pulsenet-api.onrender.com/health` returns `{"status":"ok"}` and
+   open `https://pulsenet-dashboard.onrender.com`. If you change service
+   names/domains, update `CORS_ORIGINS` on the API and
+   `VITE_API_BASE_URL` on the dashboard, then redeploy.
+3. Keep `SEED_DEMO_DATA=false`. Local database records are not copied to the
+   cloud. Patients can create patient accounts on the site; public signup
+   cannot create clinician accounts. In the Render API Shell, run
+   `python backend/provision_user.py <username> --name "<clinician name>"` to
+   provision a clinician account securely.
+4. In the same Shell, run
+   `python backend/provision_device.py create <patient-id>`. Copy the
+   one-time token into a secure password manager; it is displayed only once.
+   To revoke it, run `python backend/provision_device.py revoke <credential-id>`.
+5. Flash the updated ESP32 firmware, join its setup Wi-Fi, and configure the
+   owner's Wi-Fi, patient ID, the token, and
+   `https://pulsenet-api.onrender.com/api/vitals`. The device validates the
+   HTTPS server certificate and the API binds each credential to one patient.
+   Reflash any existing device; older firmware cannot use the authenticated
+   cloud endpoint.
 
-Local demo accounts are available only when `SEED_DEMO_DATA=true`:
-
-- Doctor: `doctor` / `doctor123`
-- Patient: `patient1` / `patient123`
+Patient uploads require a per-device token. Dashboard APIs and WebSockets
+require user authentication, and live readings are scoped to the signed-in
+patient (clinicians can view all patients). Never enable demo seeding, commit
+tokens, publish credentials, or forward a local-LAN API to the internet.
+Review privacy, informed consent, data-retention, and applicable healthcare
+regulations before putting real patient data into a public cloud. This
+prototype is not a medical diagnostic or emergency-monitoring service.
 
 Keep raw datasets out of source-control when possible. The generated arrays
 and scalers under `ml/fall_model/` and `ml/vitals_model/` are local training
@@ -163,8 +194,8 @@ deterioration cases, not clinically labeled anomaly events.
 4. Demo users are intended for local development only. Configure secrets
    through environment variables, use the hashed-password flow, restrict
    CORS, and remove demo seed data before deployment.
-5. The ESP32 ingestion endpoint is currently unauthenticated and should use
-   device credentials or a secure hardware token before Internet deployment.
+5. Cloud device uploads require unique provisioned device credentials and
+   HTTPS. Create and revoke credentials using the scripts described above.
 
 ## Model smoke test
 
