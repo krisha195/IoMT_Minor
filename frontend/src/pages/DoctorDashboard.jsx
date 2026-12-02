@@ -33,9 +33,6 @@ export default function DoctorDashboard() {
   const [surgeryModalOpen, setSurgeryModalOpen] = useState(false)
   const [registeringSurgery, setRegisteringSurgery] = useState(false)
   const [surgeryError, setSurgeryError] = useState('')
-  const [deviceCredential, setDeviceCredential] = useState(null)
-  const [provisioningDevice, setProvisioningDevice] = useState(false)
-  const [deviceError, setDeviceError] = useState('')
   const [surgeryForm, setSurgeryForm] = useState({
     procedure_name: '',
     procedure_date: '',
@@ -188,22 +185,6 @@ export default function DoctorDashboard() {
       outcomes: ''
     })
     setSurgeryModalOpen(true)
-  }
-
-  const provisionDevice = async () => {
-    if (!selected) return
-    if (!window.confirm(`Create a one-time sensor token for ${selectedPatient?.name}?`)) return
-    setDeviceCredential(null)
-    setDeviceError('')
-    setProvisioningDevice(true)
-    try {
-      const { data } = await api.post(`/api/patients/${selected}/devices`)
-      setDeviceCredential(data)
-    } catch (err) {
-      setDeviceError(err.response?.data?.detail || 'Could not provision the sensor.')
-    } finally {
-      setProvisioningDevice(false)
-    }
   }
 
   const registerSurgery = async (event) => {
@@ -434,21 +415,6 @@ export default function DoctorDashboard() {
 
                     {/* Eligibility Control Buttons */}
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        onClick={provisionDevice}
-                        disabled={provisioningDevice}
-                        className="saas-btn saas-btn-secondary"
-                        style={{ padding: '7px 14px', fontSize: 12 }}
-                      >
-                        {provisioningDevice ? 'Preparing sensor...' : '📡 Connect Sensor'}
-                      </button>
-                      {deviceError && !deviceCredential && (
-                        <span role="alert" style={{ alignSelf: 'center', color: 'var(--danger)', fontSize: 12 }}>
-                          {deviceError}
-                        </span>
-                      )}
-
                       {!isSelectedSurgery && (
                         <button
                           type="button"
@@ -853,49 +819,6 @@ export default function DoctorDashboard() {
                   </button>
                 </div>
               </form>
-            </div>
-          )}
-
-          {deviceCredential && (
-            <div className="saas-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setDeviceCredential(null) }}>
-              <section className="saas-card saas-surgery-modal" role="dialog" aria-modal="true" aria-labelledby="device-modal-title">
-                <div className="saas-surgery-modal-header">
-                  <div>
-                    <h2 id="device-modal-title" style={{ margin: 0, fontSize: 18, color: 'var(--text-primary)' }}>Sensor credentials created</h2>
-                    <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-                      This token is shown only once. Do not share it or save it in source control.
-                    </p>
-                  </div>
-                  <button type="button" className="saas-surgery-close" onClick={() => setDeviceCredential(null)} aria-label="Close sensor setup">×</button>
-                </div>
-                <div className="saas-surgery-modal-body">
-                  <label className="saas-surgery-field">
-                    Patient database ID
-                    <input className="saas-input" readOnly value={deviceCredential.patient_id} />
-                  </label>
-                  <label className="saas-surgery-field" style={{ marginTop: 14 }}>
-                    One-time device token
-                    <textarea className="saas-input" readOnly rows={3} value={deviceCredential.device_token} onFocus={e => e.target.select()} />
-                  </label>
-                  <ol style={{ color: 'var(--text-secondary)', fontSize: 13, lineHeight: 1.7, paddingLeft: 20 }}>
-                    <li>Connect your phone or computer to the ESP32 setup Wi-Fi.</li>
-                    <li>Open <code>http://192.168.4.1</code> and enter your Wi-Fi name/password.</li>
-                    <li>Set backend URL to <code>{apiBaseURL}/api/vitals</code>.</li>
-                    <li>Enter the patient ID and token above, then save. Keep the token private.</li>
-                  </ol>
-                </div>
-                <div className="saas-surgery-modal-footer">
-                  <button type="button" className="saas-btn saas-btn-secondary" onClick={() => {
-                    if (!navigator.clipboard?.writeText) {
-                      setDeviceError('Clipboard access is unavailable. Select and copy the token manually.')
-                      return
-                    }
-                    navigator.clipboard.writeText(deviceCredential.device_token).catch(() => setDeviceError('Clipboard access failed. Select and copy the token manually.'))
-                  }}>Copy token</button>
-                  <button type="button" className="saas-btn saas-btn-primary" onClick={() => setDeviceCredential(null)}>Done</button>
-                </div>
-                {deviceError && <p className="saas-form-error" role="alert">{deviceError}</p>}
-              </section>
             </div>
           )}
 

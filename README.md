@@ -125,17 +125,17 @@ data.
    Render API Shell, run
    `python backend/provision_user.py <username> --name "<clinician name>"` to
    provision a clinician account securely.
-4. Sign in to the dashboard as a doctor, select the patient, and choose
-   **Connect Sensor** to create a one-time device token. The token is displayed
-   only once and is bound to that patient.
+4. Create a one-time device token for the selected patient with
+   `python backend/provision_device.py create <patient-id>` in an environment
+   configured for the backend database. Keep the token private.
 5. Flash the updated ESP32 firmware and open Serial Monitor at 115200 baud.
    Send `U` to update the backend URL, patient ID, and token while preserving
    the device's saved Wi-Fi settings. Enter the HTTPS endpoint
-   `https://pulsenet-api-jjxh.onrender.com/api/vitals` and the values from the
-   dashboard when prompted. Use `C` to open the Wi-Fi portal when Wi-Fi is not
-   configured or needs changing; on an already-provisioned device, leaving its
-   token field blank preserves the saved token. The device validates the HTTPS
-   certificate; older firmware must be reflashed before it can use the cloud
+   `https://pulsenet-api-jjxh.onrender.com/api/vitals` and the patient ID and
+   token from the command output when prompted. Use `C` to open the Wi-Fi portal
+   when Wi-Fi is not configured or needs changing; on an already-provisioned
+   device, leaving its token field blank preserves the saved token. The device
+   validates the HTTPS certificate; older firmware must be reflashed before it can use the cloud
    endpoint.
 
 Patient uploads require a per-device token. Dashboard APIs and WebSockets
