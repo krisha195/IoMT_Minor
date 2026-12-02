@@ -267,6 +267,9 @@ String escapeHtmlAttribute(const String& value) {
   return escaped;
 }
 
+bool connectWiFi(bool forcePortal = false);
+void updateBackendConfiguration();
+
 String configurationPage(const String& message = "") {
   String page = F(
       "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
@@ -308,6 +311,7 @@ bool runConfigurationPortal(const String& setupApName, const String& setupApPass
   Serial.println("/ to configure the device.");
 
   bool configurationSubmitted = false;
+  bool restartSetupNetwork = false;
   String configuredSsid;
   String configuredPassword;
   String configuredApiUrl;
@@ -392,10 +396,23 @@ bool runConfigurationPortal(const String& setupApName, const String& setupApPass
   const unsigned long portalStart = millis();
   while (!configurationSubmitted && millis() - portalStart < 300000UL) {
     configServer.handleClient();
+    if (Serial.available() > 0) {
+      const char command = static_cast<char>(Serial.read());
+      if (command == 'U' || command == 'u') {
+        updateBackendConfiguration();
+      } else if (command == 'C' || command == 'c') {
+        restartSetupNetwork = true;
+        break;
+      }
+    }
     delay(10);
   }
   configServer.stop();
   WiFi.softAPdisconnect(true);
+
+  if (restartSetupNetwork) {
+    return connectWiFi(true);
+  }
 
   if (!configurationSubmitted) {
     Serial.println("[Wi-Fi] Setup timed out. Send C in Serial Monitor to retry.");
@@ -426,7 +443,7 @@ bool runConfigurationPortal(const String& setupApName, const String& setupApPass
   return true;
 }
 
-bool connectWiFi(bool forcePortal = false) {
+bool connectWiFi(bool forcePortal) {
   if (!forcePortal &&
       WiFi.status() == WL_CONNECTED &&
       isValidApiUrl(API_URL) &&

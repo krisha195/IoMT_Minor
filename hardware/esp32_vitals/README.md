@@ -63,15 +63,17 @@ For local testing, the computer running the backend and the ESP32 must be on the
 
 1. Open [`esp32_vitals.ino`](./esp32_vitals.ino), select the correct ESP32 board and COM port, and upload the sketch.
 2. A doctor signs in to the dashboard, selects the patient, and chooses **Connect Sensor**. The modal displays the one-time upload token and a QR code for that device's setup Wi-Fi. Keep the token and QR private; the QR does not contain the home Wi-Fi password or upload token.
-3. Before handing over the device, open **Tools > Serial Monitor** at **115200 baud**, send `U`, and enter the patient ID, HTTPS backend URL, upload token, setup Wi-Fi name, and setup Wi-Fi password shown in the dashboard. This one-time preparation requires USB/Serial access.
-4. Give the prepared device and its QR code to the recipient. They scan the QR with their phone to join the sensor setup Wi-Fi, then browse to `http://192.168.4.1`. The doctor can download the QR from the dashboard or print it from the downloaded image.
+3. Connect the ESP32 to a desktop computer by USB, close Serial Monitor, and click **Provision ESP32 over USB** in the dashboard. In Chrome or Edge, select the board's COM port. The dashboard sends the patient assignment, upload token, and setup-network credentials automatically.
+4. Give the prepared device and its downloaded QR code to the recipient. They scan the QR with their phone to join the sensor setup Wi-Fi, then browse to `http://192.168.4.1`. The QR can also be printed from the downloaded image.
 5. On the phone, enter the owner's home Wi-Fi name and password (2.4 GHz network). The backend URL and patient ID are prefilled; leave the device-token field blank. Save and allow the device to connect.
 6. Place a finger on the MAX30102 and verify successful uploads in Serial Monitor/dashboard. Device settings persist across restarts. To reopen setup from Serial Monitor, send `C`.
 
-The QR is shown only when the doctor creates the device credential. If the
-dashboard and recipient use the same phone, display the QR on another screen
-or print it before handoff. Do not paste tokens into screenshots, source files,
-or chat messages.
+The QR and token are shown only when the doctor creates the device credential.
+Download the QR before closing the modal. If the dashboard and recipient use
+the same phone, display the QR on another screen or print it before handoff.
+If Web Serial is unavailable, the installer can perform the same one-time
+preparation through Serial Monitor by sending `U` and entering the prompts.
+Do not paste tokens into screenshots, source files, or chat messages.
 
 Stop `backend/simulator.py` while validating physical readings; it sends synthetic readings to the same API. For direct Wi-Fi uploads, do not also run `hardware/serial_bridge.py`.
 

@@ -36,7 +36,9 @@ export default function DoctorDashboard() {
   const [surgeryError, setSurgeryError] = useState('')
   const [deviceCredential, setDeviceCredential] = useState(null)
   const [provisioningDevice, setProvisioningDevice] = useState(false)
+  const [provisioningEsp32, setProvisioningEsp32] = useState(false)
   const [deviceError, setDeviceError] = useState('')
+  const [deviceSetupStatus, setDeviceSetupStatus] = useState('')
   const [surgeryForm, setSurgeryForm] = useState({
     procedure_name: '',
     procedure_date: '',
@@ -197,6 +199,7 @@ export default function DoctorDashboard() {
     if (!window.confirm(`Create a one-time sensor token for ${selectedPatient?.name}?`)) return
     setDeviceCredential(null)
     setDeviceError('')
+    setDeviceSetupStatus('')
     setProvisioningDevice(true)
     try {
       const { data } = await api.post(`/api/patients/${selected}/devices`)
@@ -214,6 +217,123 @@ export default function DoctorDashboard() {
     link.download = `${deviceCredential.setup_ssid}-setup.png`
     link.href = setupQrRef.current.toDataURL('image/png')
     link.click()
+  }
+
+  const provisionEsp32 = async () => {
+    if (!deviceCredential) return
+    if (!window.isSecureContext || !navigator.serial?.requestPort) {
+      setDeviceError('USB setup requires Chrome or Edge on a desktop computer over HTTPS.')
+      return
+    }
+
+    setDeviceError('')
+    setDeviceSetupStatus('')
+    setProvisioningEsp32(true)
+    let port
+    let reader
+    let writer
+    const cleanupErrors = []
+
+    try {
+      port = await navigator.serial.requestPort()
+      await port.open({ baudRate: 115200 })
+      if (!port.readable || !port.writable) {
+        throw new Error('The selected USB port does not support serial communication.')
+      }
+
+      reader = port.readable.getReader()
+      writer = port.writable.getWriter()
+      await new Promise(resolve => window.setTimeout(resolve, 1500))
+      const encoder = new TextEncoder()
+      const decoder = new TextDecoder()
+      const answers = [
+        { prompt: 'Enter patient ID:', value: String(deviceCredential.patient_id) },
+        { prompt: 'Enter HTTPS backend URL:', value: `${apiBaseURL}/api/vitals` },
+        { prompt: 'Enter device token:', value: deviceCredential.device_token },
+        { prompt: 'Enter setup Wi-Fi name:', value: deviceCredential.setup_ssid },
+        { prompt: 'Enter setup Wi-Fi password:', value: deviceCredential.setup_password }
+      ]
+
+      await writer.write(encoder.encode('U\n'))
+      let output = ''
+      let answerIndex = 0
+      let waitingForSetupNetwork = false
+      let setupNetworkStarted = false
+      const deadline = Date.now() + 150000
+
+      while (Date.now() < deadline) {
+        let timeoutId
+        const remaining = Math.min(30000, deadline - Date.now())
+        const result = await Promise.race([
+          reader.read(),
+          new Promise((_, reject) => {
+            timeoutId = window.setTimeout(
+              () => reject(new Error('Timed out waiting for the ESP32 serial response.')),
+              remaining
+            )
+          })
+        ]).finally(() => window.clearTimeout(timeoutId))
+
+        if (result.done) throw new Error('The ESP32 USB connection was closed.')
+        output += decoder.decode(result.value, { stream: true })
+
+        if (output.includes('[CONFIG] Invalid') || output.includes('[CONFIG] Could not')) {
+          throw new Error('The ESP32 rejected a setup value. Check the dashboard values and retry.')
+        }
+
+        if (answerIndex < answers.length && output.includes(answers[answerIndex].prompt)) {
+          await writer.write(encoder.encode(`${answers[answerIndex].value}\n`))
+          answerIndex += 1
+          output = ''
+          continue
+        }
+
+        if (answerIndex === answers.length && output.includes('settings saved.')) {
+          await writer.write(encoder.encode('C\n'))
+          answerIndex += 1
+          waitingForSetupNetwork = true
+          output = ''
+          continue
+        }
+
+        if (waitingForSetupNetwork && output.includes('[Wi-Fi] Setup network:')) {
+          setDeviceSetupStatus('ESP32 is ready. Download the QR and give it with the sensor to the recipient.')
+          setupNetworkStarted = true
+          break
+        }
+
+        if (output.length > 4096) output = output.slice(-1024)
+      }
+
+      if (!setupNetworkStarted) {
+        throw new Error('The ESP32 did not complete setup. Check the USB connection and try again.')
+      }
+    } catch (error) {
+      setDeviceError(error?.name === 'NotFoundError'
+        ? 'No USB port was selected.'
+        : error?.message || 'Could not provision the ESP32.')
+    } finally {
+      if (reader) {
+        try {
+          await reader.cancel()
+        } catch (error) {
+          cleanupErrors.push(error.message || 'Could not stop the serial reader.')
+        }
+        reader.releaseLock()
+      }
+      if (writer) writer.releaseLock()
+      if (port) {
+        try {
+          await port.close()
+        } catch (error) {
+          cleanupErrors.push(error.message || 'Could not close the USB port.')
+        }
+      }
+      if (cleanupErrors.length) {
+        setDeviceError(previous => previous || cleanupErrors.join(' '))
+      }
+      setProvisioningEsp32(false)
+    }
   }
 
   const registerSurgery = async (event) => {
@@ -867,7 +987,7 @@ export default function DoctorDashboard() {
           )}
 
           {deviceCredential && (
-            <div className="saas-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setDeviceCredential(null) }}>
+            <div className="saas-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !provisioningEsp32) setDeviceCredential(null) }}>
               <section className="saas-card saas-surgery-modal" role="dialog" aria-modal="true" aria-labelledby="device-modal-title">
                 <div className="saas-surgery-modal-header">
                   <div>
@@ -876,7 +996,7 @@ export default function DoctorDashboard() {
                       The token and setup Wi-Fi details are shown only once. Keep them private.
                     </p>
                   </div>
-                  <button type="button" className="saas-surgery-close" onClick={() => setDeviceCredential(null)} aria-label="Close sensor setup">×</button>
+                  <button type="button" className="saas-surgery-close" onClick={() => setDeviceCredential(null)} disabled={provisioningEsp32} aria-label="Close sensor setup">×</button>
                 </div>
                 <div className="saas-surgery-modal-body">
                   <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap', marginBottom: 18 }}>
@@ -919,12 +1039,22 @@ export default function DoctorDashboard() {
                     <textarea className="saas-input" readOnly rows={3} value={deviceCredential.device_token} onFocus={e => e.target.select()} />
                   </label>
                   <ol style={{ color: 'var(--text-secondary)', fontSize: 13, lineHeight: 1.7, paddingLeft: 20 }}>
-                    <li>Before handoff, flash the updated firmware and send <code>U</code> in Serial Monitor.</li>
-                    <li>Enter the patient ID, <code>{apiBaseURL}/api/vitals</code>, token, and setup Wi-Fi name/password above.</li>
-                    <li>Give the recipient this QR. They scan it, enter their home Wi-Fi details at the setup page, and save.</li>
+                    <li>Connect the ESP32 to this computer with USB and close Serial Monitor.</li>
+                    <li>Click <strong>Provision ESP32 over USB</strong> and select its serial port. Use Chrome or Edge on this secure dashboard.</li>
+                    <li>Download the QR and give it with the sensor to the recipient. They scan it, enter their home Wi-Fi details, and save.</li>
                   </ol>
+                  {deviceSetupStatus && <p role="status" style={{ color: 'var(--success)', fontSize: 13 }}>{deviceSetupStatus}</p>}
+                  {deviceError && <p className="saas-form-error" role="alert">{deviceError}</p>}
                 </div>
                 <div className="saas-surgery-modal-footer">
+                  <button
+                    type="button"
+                    className="saas-btn saas-btn-primary"
+                    disabled={provisioningEsp32}
+                    onClick={provisionEsp32}
+                  >
+                    {provisioningEsp32 ? 'Provisioning ESP32...' : 'Provision ESP32 over USB'}
+                  </button>
                   <button type="button" className="saas-btn saas-btn-secondary" onClick={() => {
                     if (!navigator.clipboard?.writeText) {
                       setDeviceError('Clipboard access is unavailable. Select and copy the token manually.')
@@ -932,9 +1062,8 @@ export default function DoctorDashboard() {
                     }
                     navigator.clipboard.writeText(deviceCredential.device_token).catch(() => setDeviceError('Clipboard access failed. Select and copy the token manually.'))
                   }}>Copy token</button>
-                  <button type="button" className="saas-btn saas-btn-primary" onClick={() => setDeviceCredential(null)}>Done</button>
+                  <button type="button" className="saas-btn saas-btn-secondary" disabled={provisioningEsp32} onClick={() => setDeviceCredential(null)}>Done</button>
                 </div>
-                {deviceError && <p className="saas-form-error" role="alert">{deviceError}</p>}
               </section>
             </div>
           )}

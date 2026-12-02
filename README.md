@@ -127,14 +127,14 @@ data.
 4. Sign in to the dashboard as a doctor, select the patient, and choose
    **Connect Sensor**. The one-time modal contains a patient-bound upload token
    and a QR code with unique setup Wi-Fi credentials.
-5. Flash the updated ESP32 firmware and open Serial Monitor at 115200 baud.
-   Send `U` and enter the patient ID, HTTPS endpoint
-   `https://pulsenet-api-jjxh.onrender.com/api/vitals`, device token, and setup
-   Wi-Fi name/password from the modal. Hand the prepared device and QR to the
+5. Flash the updated ESP32 firmware, connect the board to a desktop computer by
+   USB, close Serial Monitor, and choose **Provision ESP32 over USB** in the
+   dashboard (Chrome or Edge). The dashboard sends the patient ID, HTTPS
+   endpoint `https://pulsenet-api-jjxh.onrender.com/api/vitals`, device token,
+   and setup Wi-Fi details to the board. Give the downloaded QR to the
    recipient; they scan it, enter their home Wi-Fi details at
-   `http://192.168.4.1`, and save. The portal keeps the device token and
-   pre-fills the backend URL and patient ID. The device validates the HTTPS
-   certificate; older firmware must be reflashed before it can use this flow.
+   `http://192.168.4.1`, and save. Older firmware must be reflashed before it
+   can use this flow.
 
 Patient uploads require a per-device token. Dashboard APIs and WebSockets
 require user authentication, and live readings are scoped to the signed-in
