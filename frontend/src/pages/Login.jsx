@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate, Link, useSearchParams } from 'react-router-dom'
 import api from '../api'
 import './Login.css'
 
@@ -7,6 +7,9 @@ export default function Login() {
   const [form, setForm]   = useState({ username: '', password: '' })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [searchParams] = useSearchParams()
+  const initialRole = searchParams.get('role') === 'doctor' ? 'doctor' : 'patient'
+  const [selectedRole, setSelectedRole] = useState(initialRole)
   const navigate = useNavigate()
 
   const submit = async e => {
@@ -21,6 +24,11 @@ export default function Login() {
         patient_id: data.patient_id,
         care_status: data.care_status
       }))
+      if (data.role !== selectedRole) {
+        localStorage.removeItem('user')
+        setError(`This account is not a ${selectedRole}. Choose the correct login type.`)
+        return
+      }
       navigate(data.role === 'doctor' ? '/doctor' : '/patient')
     } catch {
       setError('Invalid username or password')
@@ -47,6 +55,22 @@ export default function Login() {
         <p>Sign in to access your clinical dashboard</p>
 
         <form onSubmit={submit}>
+          <div className="login-role-selector" aria-label="Login type">
+            <button
+              type="button"
+              className={selectedRole === 'patient' ? 'active' : ''}
+              onClick={() => { setSelectedRole('patient'); setError('') }}
+            >
+              Patient Login
+            </button>
+            <button
+              type="button"
+              className={selectedRole === 'doctor' ? 'active' : ''}
+              onClick={() => { setSelectedRole('doctor'); setError('') }}
+            >
+              Doctor Login
+            </button>
+          </div>
           <div className="form-group">
             <label>Username</label>
             <input placeholder="Enter username" value={form.username}

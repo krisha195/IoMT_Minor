@@ -30,6 +30,22 @@ export default function DoctorDashboard() {
   const [chatPatient, setChatPatient] = useState(null)
   const [dropdownOpen, setDropdown]   = useState(false)
   const [enrolling, setEnrolling]     = useState(false)
+  const [surgeryModalOpen, setSurgeryModalOpen] = useState(false)
+  const [registeringSurgery, setRegisteringSurgery] = useState(false)
+  const [surgeryError, setSurgeryError] = useState('')
+  const [surgeryForm, setSurgeryForm] = useState({
+    procedure_name: '',
+    procedure_date: '',
+    primary_diagnosis: '',
+    indication: '',
+    hospital_name: '',
+    admission_date: '',
+    discharge_date: '',
+    discharge_summary: '',
+    doctor_instructions: '',
+    medication_changes: '',
+    outcomes: ''
+  })
   const [timeRange, setTimeRange]     = useState('')
   const wsRef = useRef(null)
   const selectedRef = useRef(selected)
@@ -120,6 +136,8 @@ export default function DoctorDashboard() {
   const selectedPatient = patients.find(p => p.id === selected)
   const isSelectedRecovery = selectedPatient?.care_status === 'POST_TREATMENT_RECOVERY'
   const isSelectedCompleted = selectedPatient?.care_status === 'RECOVERY_COMPLETED'
+  const isSelectedSurgery = Boolean(selectedPatient?.surgery_registered)
+  const isSelectedRecoveryModules = isSelectedSurgery || isSelectedRecovery
 
   const deleteAlert = async (id) => {
     try {
@@ -148,6 +166,59 @@ export default function DoctorDashboard() {
       alert('Failed to update patient care status')
     } finally {
       setEnrolling(false)
+    }
+  }
+
+  const openSurgeryRegistration = () => {
+    setSurgeryError('')
+    setSurgeryForm({
+      procedure_name: '',
+      procedure_date: '',
+      primary_diagnosis: selectedPatient?.primary_diagnosis || '',
+      indication: '',
+      hospital_name: '',
+      admission_date: '',
+      discharge_date: '',
+      discharge_summary: '',
+      doctor_instructions: '',
+      medication_changes: '',
+      outcomes: ''
+    })
+    setSurgeryModalOpen(true)
+  }
+
+  const registerSurgery = async (event) => {
+    event.preventDefault()
+    if (!selected) return
+
+    if (surgeryForm.admission_date && surgeryForm.admission_date > surgeryForm.procedure_date) {
+      setSurgeryError('Admission date cannot be after the procedure date.')
+      return
+    }
+    if (surgeryForm.discharge_date && surgeryForm.discharge_date < surgeryForm.procedure_date) {
+      setSurgeryError('Discharge date cannot be before the procedure date.')
+      return
+    }
+
+    setSurgeryError('')
+    setRegisteringSurgery(true)
+    try {
+      await api.post(`/api/patients/${selected}/surgery`, {
+        ...surgeryForm,
+        hospital_name: surgeryForm.hospital_name || null,
+        admission_date: surgeryForm.admission_date || null,
+        discharge_date: surgeryForm.discharge_date || null,
+        followup_appointments: [],
+        recovery_milestones: []
+      })
+      await api.get('/api/patients').then(r => setPatients(r.data))
+      setSurgeryModalOpen(false)
+      setPatientTab('history')
+      alert(`Surgery registered for ${selectedPatient.name}. Standard Monitoring is retained and surgery care features are now available.`)
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Failed to register surgery')
+    } finally {
+      setRegisteringSurgery(false)
     }
   }
 
@@ -344,6 +415,28 @@ export default function DoctorDashboard() {
 
                     {/* Eligibility Control Buttons */}
                     <div style={{ display: 'flex', gap: 8 }}>
+                      {!isSelectedSurgery && (
+                        <button
+                          type="button"
+                          onClick={openSurgeryRegistration}
+                          className="saas-btn saas-btn-secondary"
+                          style={{ padding: '7px 14px', fontSize: 12 }}
+                        >
+                          🏥 Register Surgery
+                        </button>
+                      )}
+
+                      {isSelectedSurgery && (
+                        <button
+                          type="button"
+                          onClick={openSurgeryRegistration}
+                          className="saas-btn saas-btn-secondary"
+                          style={{ padding: '7px 14px', fontSize: 12 }}
+                        >
+                          ➕ Add Surgery Record
+                        </button>
+                      )}
+
                       {!isSelectedRecovery && (
                         <button
                           disabled={enrolling}
@@ -382,7 +475,7 @@ export default function DoctorDashboard() {
                   <div style={{ display: 'flex', gap: 8, marginBottom: 20, borderBottom: '1px solid var(--border-default)', paddingBottom: 10, flexWrap: 'wrap' }}>
                     {[
                       ['vitals', '📊 Vitals & AI Suggestions'],
-                      ...(isSelectedRecovery ? [
+                      ...(isSelectedRecoveryModules ? [
                         ['tasks', '📋 Care Checklist'],
                         ['meds', '💊 Medications & Reconciliation'],
                         ['history', '📜 Surgery History'],
@@ -401,7 +494,7 @@ export default function DoctorDashboard() {
                         {tabLabel}
                       </button>
                     ))}
-                    {!isSelectedRecovery && (
+                    {!isSelectedRecoveryModules && (
                       <span style={{ fontSize: 12, color: 'var(--text-light)', alignSelf: 'center', marginLeft: 10 }}>
                         (Recovery modules disabled for Standard Monitoring patient)
                       </span>
@@ -553,24 +646,24 @@ export default function DoctorDashboard() {
                     </>
                   )}
 
-                  {/* Recovery Specific Tabs (Available for Post-Treatment Recovery Patients) */}
-                  {patientTab === 'tasks' && isSelectedRecovery && (
+                  {/* Surgery/Recovery Specific Tabs (Available after surgery registration) */}
+                  {patientTab === 'tasks' && isSelectedRecoveryModules && (
                     <CareChecklist patientId={selected} isDoctor={true} careStatus={selectedPatient.care_status} />
                   )}
 
-                  {patientTab === 'meds' && isSelectedRecovery && (
+                  {patientTab === 'meds' && isSelectedRecoveryModules && (
                     <MedicationTracker patientId={selected} isDoctor={true} careStatus={selectedPatient.care_status} />
                   )}
 
-                  {patientTab === 'history' && isSelectedRecovery && (
+                  {patientTab === 'history' && isSelectedRecoveryModules && (
                     <SurgeryHistory patientId={selected} isDoctor={true} />
                   )}
 
-                  {patientTab === 'deterioration' && isSelectedRecovery && (
+                  {patientTab === 'deterioration' && isSelectedRecoveryModules && (
                     <DeteriorationAlerts patientId={selected} isDoctor={true} />
                   )}
 
-                  {patientTab === 'progress' && isSelectedRecovery && (
+                  {patientTab === 'progress' && isSelectedRecoveryModules && (
                     <RecoveryProgress patientId={selected} isDoctor={true} />
                   )}
                 </>
@@ -636,6 +729,96 @@ export default function DoctorDashboard() {
                   otherName={chatPatient.name}
                 />
               )}
+            </div>
+          )}
+
+          {surgeryModalOpen && (
+            <div
+              className="saas-modal-backdrop"
+              onMouseDown={e => { if (e.target === e.currentTarget) setSurgeryModalOpen(false) }}
+              onKeyDown={e => { if (e.key === 'Escape') setSurgeryModalOpen(false) }}
+            >
+              <form
+                onSubmit={registerSurgery}
+                className="saas-card saas-surgery-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="surgery-modal-title"
+              >
+                <div className="saas-surgery-modal-header">
+                  <div>
+                    <h2 id="surgery-modal-title" style={{ margin: 0, fontSize: 18, color: 'var(--text-primary)' }}>Register Surgery</h2>
+                    <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
+                      Add surgery details for {selectedPatient?.name}. Their category remains Standard Monitoring.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="saas-surgery-close"
+                    onClick={() => setSurgeryModalOpen(false)}
+                    aria-label="Close surgery registration"
+                  >
+                    ×
+                  </button>
+                </div>
+
+                <div className="saas-surgery-modal-body">
+                <div className="saas-surgery-form-grid">
+                  {[
+                    ['procedure_name', 'Procedure Name *', 'text'],
+                    ['procedure_date', 'Procedure Date *', 'date'],
+                    ['primary_diagnosis', 'Primary Diagnosis *', 'text'],
+                    ['hospital_name', 'Hospital / Facility', 'text'],
+                    ['admission_date', 'Admission Date', 'date'],
+                    ['discharge_date', 'Discharge Date', 'date']
+                  ].map(([key, label, type]) => (
+                    <label key={key} className="saas-surgery-field" htmlFor={`surgery-${key}`}>
+                      {label}
+                      <input
+                        id={`surgery-${key}`}
+                        type={type}
+                        required={label.endsWith('*')}
+                        maxLength={key === 'procedure_name' ? 200 : key === 'primary_diagnosis' ? 500 : 200}
+                        value={surgeryForm[key]}
+                        onChange={e => setSurgeryForm(prev => ({ ...prev, [key]: e.target.value }))}
+                        className="saas-input"
+                      />
+                    </label>
+                  ))}
+                </div>
+
+                <div className="saas-surgery-form-grid" style={{ marginTop: 16 }}>
+                  {[
+                    ['indication', 'Indication / Reason for Surgery *', 'e.g. Symptomatic gallstones', true],
+                    ['discharge_summary', 'Discharge Summary', 'Clinical summary and post-operative course', false],
+                    ['doctor_instructions', 'Post-operative Care Instructions', 'Home care, wound care, activity restrictions', false],
+                    ['medication_changes', 'Medication Changes', 'Added, stopped or adjusted medications', false],
+                    ['outcomes', 'Expected or Recorded Outcome', 'Outcome and follow-up plan', false]
+                  ].map(([key, label, placeholder, required]) => (
+                    <label key={key} className="saas-surgery-field saas-surgery-field-wide" htmlFor={`surgery-${key}`}>
+                      {label}
+                      <textarea
+                        id={`surgery-${key}`}
+                        required={required}
+                        rows={key === 'indication' ? 2 : 3}
+                        value={surgeryForm[key]}
+                        placeholder={placeholder}
+                        onChange={e => setSurgeryForm(prev => ({ ...prev, [key]: e.target.value }))}
+                        className="saas-input"
+                      />
+                    </label>
+                  ))}
+                </div>
+                </div>
+                {surgeryError && <p className="saas-form-error" role="alert">{surgeryError}</p>}
+
+                <div className="saas-surgery-modal-footer">
+                  <button type="button" onClick={() => setSurgeryModalOpen(false)} className="saas-btn saas-btn-secondary">Cancel</button>
+                  <button type="submit" disabled={registeringSurgery} className="saas-btn saas-btn-primary">
+                    {registeringSurgery ? 'Registering...' : 'Register Surgery'}
+                  </button>
+                </div>
+              </form>
             </div>
           )}
 

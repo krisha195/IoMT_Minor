@@ -13,14 +13,13 @@ def seed_sample_accounts(cursor):
         return
 
     users = [
-        ("Demo Doctor 1", "demo-doctor-1", "doctor"),
-        ("Demo Doctor 2", "demo-doctor-2", "doctor"),
-        ("Demo Doctor 3", "demo-doctor-3", "doctor"),
-        ("Demo Patient 1", "demo-patient-1", "patient"),
-        ("Demo Patient 2", "demo-patient-2", "patient"),
-        ("Demo Patient 3", "demo-patient-3", "patient"),
+        ("Dr. Maya Kapoor", "maya.doctor", "doctor", "Maya@123"),
+        ("Dr. Arjun Mehta", "arjun.doctor", "doctor", "Arjun@123"),
+        ("Rahul Mehta", "rahul.mehta", "patient", "Rahul@123"),
+        ("Priya Singh", "priya.singh", "patient", "Priya@123"),
+        ("Aarav Patel", "aarav.patel", "patient", "Aarav@123"),
     ]
-    for name, username, role in users:
+    for name, username, role, password in users:
         cursor.execute("SELECT 1 FROM patients WHERE username = %s", (username,))
         if cursor.fetchone() is not None:
             continue
@@ -28,7 +27,7 @@ def seed_sample_accounts(cursor):
             """INSERT INTO patients (name, username, password, role)
                VALUES (%s, %s, %s, %s)
                ON CONFLICT (username) DO NOTHING""",
-            (name, username, hash_password(secrets.token_urlsafe(32)), role),
+            (name, username, hash_password(password), role),
         )
 
 
@@ -243,13 +242,11 @@ def init_db():
 
     # Seed demo users
     users = [
-        ("Dr. Sharma",       45, "Male",   "doctor",     "doctor123",  "doctor",    "STANDARD_MONITORING"),
-        ("Rahul Mehta",      32, "Male",   "patient1",   "patient123", "patient",   "POST_TREATMENT_RECOVERY"),
-        ("Priya Singh",      28, "Female", "patient2",   "pass123",    "patient",   "STANDARD_MONITORING"),
-        ("Aarav Patel",      58, "Male",   "patient3",   "pass123",    "patient",   "POST_TREATMENT_RECOVERY"),
-        ("Ananya Iyer",      42, "Female", "patient4",   "pass123",    "patient",   "STANDARD_MONITORING"),
-        ("Vikramaditya Rao", 67, "Male",   "patient5",   "pass123",    "patient",   "POST_TREATMENT_RECOVERY"),
-        ("Sunita Verma",     51, "Female", "patient6",   "pass123",    "patient",   "STANDARD_MONITORING"),
+        ("Dr. Maya Kapoor", 45, "Female", "maya.doctor", "Maya@123", "doctor", "STANDARD_MONITORING"),
+        ("Dr. Arjun Mehta", 48, "Male", "arjun.doctor", "Arjun@123", "doctor", "STANDARD_MONITORING"),
+        ("Rahul Mehta", 32, "Male", "rahul.mehta", "Rahul@123", "patient", "POST_TREATMENT_RECOVERY"),
+        ("Priya Singh", 28, "Female", "priya.singh", "Priya@123", "patient", "STANDARD_MONITORING"),
+        ("Aarav Patel", 58, "Male", "aarav.patel", "Aarav@123", "patient", "POST_TREATMENT_RECOVERY"),
     ]
     for u in users:
         c.execute("""
@@ -265,13 +262,13 @@ def init_db():
     # Fetch IDs
     c.execute("SELECT id, username FROM patients")
     uid_map = {row[1]: row[0] for row in c.fetchall()}
-    doc_id = uid_map.get("doctor")
-    rahul_id = uid_map.get("patient1")
-    priya_id = uid_map.get("patient2")
-    aarav_id = uid_map.get("patient3")
-    ananya_id = uid_map.get("patient4")
-    vikram_id = uid_map.get("patient5")
-    sunita_id = uid_map.get("patient6")
+    doc_id = uid_map.get("maya.doctor")
+    rahul_id = uid_map.get("rahul.mehta")
+    priya_id = uid_map.get("priya.singh")
+    aarav_id = uid_map.get("aarav.patel")
+    ananya_id = None
+    vikram_id = None
+    sunita_id = None
 
     # Update metadata for patients
     if aarav_id:
@@ -346,8 +343,8 @@ def init_db():
             {"day": 14, "milestone": "Full recovery check & clearance for regular activity", "status": "pending"}
         ])
         followups = json.dumps([
-            {"date": "2026-11-05", "doctor": "Dr. Sharma", "clinic": "Surgical OPD Room 4", "status": "scheduled", "purpose": "1-Week Post-Op Wound Inspection"},
-            {"date": "2026-11-12", "doctor": "Dr. Sharma", "clinic": "Surgical OPD Room 4", "status": "scheduled", "purpose": "2-Week Recovery Milestone Review"}
+            {"date": "2026-11-05", "doctor": "Dr. Maya Kapoor", "clinic": "Surgical OPD Room 4", "status": "scheduled", "purpose": "1-Week Post-Op Wound Inspection"},
+            {"date": "2026-11-12", "doctor": "Dr. Maya Kapoor", "clinic": "Surgical OPD Room 4", "status": "scheduled", "purpose": "2-Week Recovery Milestone Review"}
         ])
         c.execute("""
             INSERT INTO surgery_history (

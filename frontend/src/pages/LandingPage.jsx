@@ -112,8 +112,11 @@ export default function LandingPage() {
               </button>
             ) : (
               <>
-                <Link to="/login" className="btn-ghost">
-                  Sign In
+                <Link to="/login?role=patient" className="btn-ghost">
+                  Patient Login
+                </Link>
+                <Link to="/login?role=doctor" className="btn-ghost">
+                  Doctor Login
                 </Link>
                 <button
                   className="btn-secondary"
@@ -151,7 +154,8 @@ export default function LandingPage() {
             <a href="#reviews" className="mobile-nav-link" onClick={e => { e.preventDefault(); scrollTo('reviews') }}>Reviews</a>
             <a href="#faq" className="mobile-nav-link" onClick={e => { e.preventDefault(); scrollTo('faq') }}>FAQ</a>
             <div className="mobile-nav-actions">
-              <Link to="/login" className="btn-ghost" style={{ justifyContent: 'center' }}>Sign In</Link>
+              <Link to="/login?role=patient" className="btn-ghost" style={{ justifyContent: 'center' }}>Patient Login</Link>
+              <Link to="/login?role=doctor" className="btn-ghost" style={{ justifyContent: 'center' }}>Doctor Login</Link>
               <Link to="/signup" className="btn-primary" style={{ justifyContent: 'center' }}>Get Started</Link>
             </div>
           </div>

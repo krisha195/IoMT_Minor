@@ -1,5 +1,6 @@
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import Optional, List, Dict, Any
+from datetime import date
 
 class VitalsPayload(BaseModel):
     patient_id: int
@@ -60,18 +61,32 @@ class ReconciliationResolve(BaseModel):
     resolution_notes: str
 
 class SurgeryHistoryCreate(BaseModel):
-    procedure_name: str
-    procedure_date: str
-    indication: str
-    hospital_name: Optional[str] = None
-    admission_date: Optional[str] = None
-    discharge_date: Optional[str] = None
+    procedure_name: str = Field(min_length=2, max_length=200)
+    procedure_date: date
+    indication: str = Field(min_length=2, max_length=1000)
+    hospital_name: Optional[str] = Field(default=None, max_length=200)
+    admission_date: Optional[date] = None
+    discharge_date: Optional[date] = None
     discharge_summary: Optional[str] = None
     doctor_instructions: Optional[str] = None
     medication_changes: Optional[str] = None
     followup_appointments: Optional[List[Dict[str, Any]]] = []
     recovery_milestones: Optional[List[Dict[str, Any]]] = []
     outcomes: Optional[str] = None
+
+    @model_validator(mode="after")
+    def validate_surgery_dates(self):
+        if self.admission_date and self.admission_date > self.procedure_date:
+            raise ValueError("Admission date cannot be after the procedure date")
+        if self.discharge_date:
+            if self.discharge_date < self.procedure_date:
+                raise ValueError("Discharge date cannot be before the procedure date")
+            if self.admission_date and self.discharge_date < self.admission_date:
+                raise ValueError("Discharge date cannot be before the admission date")
+        return self
+
+class SurgeryRegistration(SurgeryHistoryCreate):
+    primary_diagnosis: str = Field(min_length=2, max_length=500)
 
 class MilestoneUpdate(BaseModel):
     milestone_index: int

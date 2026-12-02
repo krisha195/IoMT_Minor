@@ -95,6 +95,8 @@ export default function PatientDashboard() {
 
   const careStatus = patientProfile?.care_status || user.care_status || 'STANDARD_MONITORING'
   const isRecovery = careStatus === 'POST_TREATMENT_RECOVERY'
+  const hasSurgery = Boolean(patientProfile?.surgery_registered)
+  const hasSurgeryFeatures = hasSurgery || isRecovery || careStatus === 'RECOVERY_COMPLETED'
 
   const latest = vitals[vitals.length - 1] || {}
 
@@ -191,6 +193,7 @@ export default function PatientDashboard() {
       <Sidebar
         role="patient"
         careStatus={careStatus}
+        hasSurgery={hasSurgery}
         active={active}
         setActive={setActive}
         unread={unread}
@@ -435,19 +438,19 @@ export default function PatientDashboard() {
                 </div>
               </div>
 
-              {/* If Post-Treatment Recovery, show inline Care Checklist on dashboard */}
-              {isRecovery && patientId && (
+              {/* Surgery patients receive post-operative care modules even when category remains Standard */}
+              {hasSurgeryFeatures && patientId && (
                 <CareChecklist patientId={patientId} careStatus={careStatus} />
               )}
             </>
           )}
 
-          {/* ── Post-Treatment Recovery Modules (MAJOR-TREATMENT PATIENTS ONLY) ── */}
-          {active === 'tasks' && isRecovery && patientId && (
+          {/* ── Surgery & Post-Treatment Modules ── */}
+          {active === 'tasks' && hasSurgeryFeatures && patientId && (
             <CareChecklist patientId={patientId} careStatus={careStatus} />
           )}
 
-          {active === 'medications' && isRecovery && patientId && (
+          {active === 'medications' && hasSurgeryFeatures && patientId && (
             <MedicationTracker patientId={patientId} careStatus={careStatus} />
           )}
 
@@ -455,11 +458,11 @@ export default function PatientDashboard() {
             <AICaregiverCopilot patientId={patientId} patientName={patientProfile?.name || user.name} />
           )}
 
-          {active === 'history' && (isRecovery || careStatus === 'RECOVERY_COMPLETED') && patientId && (
+          {active === 'history' && hasSurgeryFeatures && patientId && (
             <SurgeryHistory patientId={patientId} />
           )}
 
-          {active === 'progress' && isRecovery && patientId && (
+          {active === 'progress' && hasSurgeryFeatures && patientId && (
             <RecoveryProgress patientId={patientId} />
           )}
 

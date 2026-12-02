@@ -15,7 +15,7 @@ from models import (
     VitalsPayload, LoginRequest, MessageRequest, CareStatusUpdate,
     CareTaskCreate, MedicationCreate, ReconciliationResolve,
     SurgeryHistoryCreate, MilestoneUpdate, AssessmentCreate,
-    CaregiverLink, CopilotQuery, SignupRequest
+    CaregiverLink, CopilotQuery, SignupRequest, SurgeryRegistration
 )
 from device_auth import find_device_patient_id
 from ml_inference import infer_vitals, infer_fall
@@ -165,12 +165,17 @@ def check_patient_access(user: dict, patient_id: int, db=None):
 
 def verify_recovery_eligibility(patient_id: int, db, allow_completed: bool = True):
     c = db.cursor()
-    c.execute("SELECT care_status FROM patients WHERE id=%s", (patient_id,))
+    c.execute("""
+        SELECT p.care_status, p.surgery_name,
+               EXISTS (SELECT 1 FROM surgery_history sh WHERE sh.patient_id = p.id)
+        FROM patients p WHERE p.id=%s
+    """, (patient_id,))
     row = c.fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="Patient not found")
-    status = row[0] or "STANDARD_MONITORING"
-    if status == "STANDARD_MONITORING":
+    status, surgery_name, has_history = row
+    status = status or "STANDARD_MONITORING"
+    if status == "STANDARD_MONITORING" and not surgery_name and not has_history:
         raise HTTPException(
             status_code=403,
             detail="Patient is enrolled in Standard Monitoring. Post-treatment recovery features are restricted to eligible patients."
@@ -588,7 +593,8 @@ def get_profile(patient_id: int, user=Depends(get_current_user)):
         c = db.cursor()
         c.execute("""
             SELECT id, name, age, gender, username, role, care_status,
-                   surgery_name, surgery_date, discharge_date, primary_diagnosis
+                   surgery_name, surgery_date, discharge_date, primary_diagnosis,
+                   EXISTS (SELECT 1 FROM surgery_history sh WHERE sh.patient_id = patients.id)
             FROM patients WHERE id=%s
         """, (patient_id,))
         row = c.fetchone()
@@ -598,7 +604,8 @@ def get_profile(patient_id: int, user=Depends(get_current_user)):
             "id": row[0], "name": row[1], "age": row[2], "gender": row[3],
             "username": row[4], "role": row[5], "care_status": row[6] or "STANDARD_MONITORING",
             "surgery_name": row[7], "surgery_date": str(row[8]) if row[8] else None,
-            "discharge_date": str(row[9]) if row[9] else None, "primary_diagnosis": row[10]
+            "discharge_date": str(row[9]) if row[9] else None, "primary_diagnosis": row[10],
+            "surgery_registered": bool(row[11] or row[7])
         }
     finally:
         db.close()
@@ -640,6 +647,85 @@ def update_care_status(patient_id: int, req: CareStatusUpdate, user=Depends(get_
               req.baseline_hr, req.baseline_spo2, req.baseline_temp, patient_id))
         db.commit()
         return {"status": "success", "patient_id": patient_id, "care_status": req.care_status}
+    finally:
+        db.close()
+
+# ── Doctor-Registered Surgery for Standard Patients ──────────────────────────
+@app.post("/api/patients/{patient_id}/surgery")
+def register_patient_surgery(patient_id: int, req: SurgeryRegistration, user=Depends(get_current_user)):
+    if user.get("role") != "doctor":
+        raise HTTPException(status_code=403, detail="Only doctors can register patient surgeries")
+
+    db = get_db()
+    try:
+        c = db.cursor()
+        c.execute("SELECT role FROM patients WHERE id=%s", (patient_id,))
+        row = c.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Patient not found")
+        if row[0] != "patient":
+            raise HTTPException(status_code=400, detail="Surgery records can only be registered for patient accounts")
+
+        milestones = req.recovery_milestones or [
+            {"day": 3, "milestone": "Initial wound and symptom review", "status": "pending"},
+            {"day": 7, "milestone": "Post-operative recovery assessment", "status": "pending"},
+            {"day": 14, "milestone": "Full recovery review and activity clearance", "status": "pending"},
+        ]
+
+        c.execute("""
+            UPDATE patients SET
+                care_status = 'STANDARD_MONITORING',
+                surgery_name = %s,
+                surgery_date = %s,
+                discharge_date = %s,
+                primary_diagnosis = %s
+            WHERE id = %s
+        """, (
+            req.procedure_name,
+            req.procedure_date,
+            req.discharge_date,
+            req.primary_diagnosis,
+            patient_id,
+        ))
+
+        c.execute("""
+            INSERT INTO surgery_history (
+                patient_id, procedure_name, procedure_date, indication, hospital_name,
+                admission_date, discharge_date, discharge_summary, doctor_instructions,
+                medication_changes, followup_appointments, recovery_milestones, outcomes
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s)
+            RETURNING id
+        """, (
+            patient_id,
+            req.procedure_name,
+            req.procedure_date,
+            req.indication,
+            req.hospital_name,
+            req.admission_date,
+            req.discharge_date,
+            req.discharge_summary,
+            req.doctor_instructions,
+            req.medication_changes,
+            json.dumps(req.followup_appointments or []),
+            json.dumps(milestones),
+            req.outcomes,
+        ))
+        history_id = c.fetchone()[0]
+        db.commit()
+        return {
+            "status": "registered",
+            "patient_id": patient_id,
+            "history_id": history_id,
+            "care_status": "STANDARD_MONITORING",
+            "surgery_registered": True,
+        }
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -1111,16 +1197,21 @@ def get_patients(user=Depends(get_current_user)):
     try:
         c = db.cursor()
         c.execute("""
-            SELECT id, name, age, gender, care_status, surgery_name, primary_diagnosis
-            FROM patients
-            WHERE role='patient'
+            SELECT p.id, p.name, p.age, p.gender, p.care_status, p.surgery_name,
+                   p.primary_diagnosis, p.surgery_date, p.discharge_date,
+                   EXISTS (SELECT 1 FROM surgery_history sh WHERE sh.patient_id = p.id)
+            FROM patients p
+            WHERE p.role='patient'
             ORDER BY id ASC
         """)
         rows = c.fetchall()
         return [{
             "id": r[0], "name": r[1], "age": r[2], "gender": r[3],
             "care_status": r[4] or "STANDARD_MONITORING",
-            "surgery_name": r[5], "primary_diagnosis": r[6]
+            "surgery_name": r[5], "primary_diagnosis": r[6],
+            "surgery_date": str(r[7]) if r[7] else None,
+            "discharge_date": str(r[8]) if r[8] else None,
+            "surgery_registered": bool(r[9] or r[5])
         } for r in rows]
     finally:
         db.close()

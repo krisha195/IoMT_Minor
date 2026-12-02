@@ -9,9 +9,12 @@ class SampleAccountCursor:
     def __init__(self):
         self.users = {}
         self.result = None
+        self.queries = []
 
-    def execute(self, query, params):
-        if query.startswith("SELECT"):
+    def execute(self, query, params=None):
+        normalized = query.lstrip()
+        self.queries.append(normalized)
+        if normalized.startswith("SELECT"):
             self.result = (1,) if params[0] in self.users else None
             return
 
@@ -36,10 +39,10 @@ class SampleAccountTests(unittest.TestCase):
             seed_sample_accounts(cursor)
             seed_sample_accounts(cursor)
 
-        self.assertEqual(len(cursor.users), 6)
+        self.assertEqual(len(cursor.users), 5)
         self.assertEqual(
             sum(role == "doctor" for _, _, role in cursor.users.values()),
-            3,
+            2,
         )
         self.assertEqual(
             sum(role == "patient" for _, _, role in cursor.users.values()),
@@ -48,6 +51,7 @@ class SampleAccountTests(unittest.TestCase):
         self.assertTrue(
             all(password.startswith("$2") for _, password, _ in cursor.users.values())
         )
+        self.assertFalse(any(query.startswith("DELETE") for query in cursor.queries))
 
 
 if __name__ == "__main__":

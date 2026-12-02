@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 
-export default function Sidebar({ role, careStatus, active, setActive, unread }) {
+export default function Sidebar({ role, careStatus, hasSurgery = false, active, setActive, unread }) {
   const navigate = useNavigate()
   const logout = () => { localStorage.clear(); navigate('/login') }
 
@@ -12,7 +12,7 @@ export default function Sidebar({ role, careStatus, active, setActive, unread })
     { id: 'dashboard', icon: '📊', label: 'Dashboard' },
   ]
 
-  if (isRecovery) {
+  if (isRecovery || hasSurgery) {
     patientLinks.push(
       { id: 'tasks',       icon: '📋', label: 'Care Checklist' },
       { id: 'medications', icon: '💊', label: 'Medications' },
