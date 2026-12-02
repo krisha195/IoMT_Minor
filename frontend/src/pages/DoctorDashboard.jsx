@@ -15,6 +15,7 @@ import DeteriorationAlerts from '../components/DeteriorationAlerts'
 import RecoveryProgress from '../components/RecoveryProgress'
 import CaregiverCoordination from '../components/CaregiverCoordination'
 import MotionCard from '../components/MotionCard'
+import { QRCodeCanvas } from 'qrcode.react'
 
 export default function DoctorDashboard() {
   const user = JSON.parse(localStorage.getItem('user'))
@@ -51,6 +52,7 @@ export default function DoctorDashboard() {
   })
   const [timeRange, setTimeRange]     = useState('')
   const wsRef = useRef(null)
+  const setupQrRef = useRef(null)
   const selectedRef = useRef(selected)
 
   useEffect(() => {
@@ -204,6 +206,14 @@ export default function DoctorDashboard() {
     } finally {
       setProvisioningDevice(false)
     }
+  }
+
+  const downloadSetupQr = () => {
+    if (!setupQrRef.current) return
+    const link = document.createElement('a')
+    link.download = `${deviceCredential.setup_ssid}-setup.png`
+    link.href = setupQrRef.current.toDataURL('image/png')
+    link.click()
   }
 
   const registerSurgery = async (event) => {
@@ -861,14 +871,45 @@ export default function DoctorDashboard() {
               <section className="saas-card saas-surgery-modal" role="dialog" aria-modal="true" aria-labelledby="device-modal-title">
                 <div className="saas-surgery-modal-header">
                   <div>
-                    <h2 id="device-modal-title" style={{ margin: 0, fontSize: 18, color: 'var(--text-primary)' }}>Sensor credentials created</h2>
+                    <h2 id="device-modal-title" style={{ margin: 0, fontSize: 18, color: 'var(--text-primary)' }}>Sensor setup ready</h2>
                     <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-                      This token is shown only once. Do not share it or save it in source control.
+                      The token and setup Wi-Fi details are shown only once. Keep them private.
                     </p>
                   </div>
                   <button type="button" className="saas-surgery-close" onClick={() => setDeviceCredential(null)} aria-label="Close sensor setup">×</button>
                 </div>
                 <div className="saas-surgery-modal-body">
+                  <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap', marginBottom: 18 }}>
+                    <div style={{ padding: 12, background: '#fff', borderRadius: 8 }}>
+                      <QRCodeCanvas
+                        ref={setupQrRef}
+                        value={`WIFI:T:WPA;S:${deviceCredential.setup_ssid};P:${deviceCredential.setup_password};;`}
+                        size={190}
+                        level="M"
+                        includeMargin
+                      />
+                    </div>
+                    <div style={{ color: 'var(--text-secondary)', fontSize: 13, lineHeight: 1.6 }}>
+                      <strong style={{ color: 'var(--text-primary)' }}>Setup Wi-Fi</strong>
+                      <div>Name: <code>{deviceCredential.setup_ssid}</code></div>
+                      <div>Password: <code>{deviceCredential.setup_password}</code></div>
+                      <p style={{ margin: '8px 0 0' }}>
+                        Scan this QR with the recipient's phone to join the sensor, then open
+                        {' '}<code>http://192.168.4.1</code>.
+                      </p>
+                      <small>The QR contains only setup Wi-Fi details, not the home Wi-Fi password or cloud token.</small>
+                      <div>
+                        <button
+                          type="button"
+                          className="saas-btn saas-btn-secondary"
+                          style={{ marginTop: 10, padding: '7px 12px', fontSize: 12 }}
+                          onClick={downloadSetupQr}
+                        >
+                          Download setup QR
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                   <label className="saas-surgery-field">
                     Patient database ID
                     <input className="saas-input" readOnly value={deviceCredential.patient_id} />
@@ -878,10 +919,9 @@ export default function DoctorDashboard() {
                     <textarea className="saas-input" readOnly rows={3} value={deviceCredential.device_token} onFocus={e => e.target.select()} />
                   </label>
                   <ol style={{ color: 'var(--text-secondary)', fontSize: 13, lineHeight: 1.7, paddingLeft: 20 }}>
-                    <li>Connect your phone or computer to the ESP32 setup Wi-Fi.</li>
-                    <li>Open <code>http://192.168.4.1</code> and enter your Wi-Fi name/password.</li>
-                    <li>Set backend URL to <code>{apiBaseURL}/api/vitals</code>.</li>
-                    <li>Enter the patient ID and token above, then save. Keep the token private.</li>
+                    <li>Before handoff, flash the updated firmware and send <code>U</code> in Serial Monitor.</li>
+                    <li>Enter the patient ID, <code>{apiBaseURL}/api/vitals</code>, token, and setup Wi-Fi name/password above.</li>
+                    <li>Give the recipient this QR. They scan it, enter their home Wi-Fi details at the setup page, and save.</li>
                   </ol>
                 </div>
                 <div className="saas-surgery-modal-footer">

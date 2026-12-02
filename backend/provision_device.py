@@ -8,8 +8,10 @@ from database import get_db
 from device_auth import device_token_digest
 
 
-def create_device(patient_id: int) -> tuple[int, str]:
+def create_device(patient_id: int) -> tuple[int, str, str, str]:
     token = secrets.token_urlsafe(32)
+    setup_ssid = f"PulseNet-{secrets.token_hex(3).upper()}"
+    setup_password = secrets.token_urlsafe(12)
     db = get_db()
     try:
         cursor = db.cursor()
@@ -23,7 +25,7 @@ def create_device(patient_id: int) -> tuple[int, str]:
         )
         credential_id = cursor.fetchone()[0]
         db.commit()
-        return credential_id, token
+        return credential_id, token, setup_ssid, setup_password
     except (ValueError, psycopg2.Error):
         db.rollback()
         raise
@@ -61,11 +63,13 @@ def main() -> int:
 
     try:
         if args.action == "create":
-            credential_id, token = create_device(args.patient_id)
+            credential_id, token, setup_ssid, setup_password = create_device(args.patient_id)
             print(f"Credential ID: {credential_id}")
             print(f"Patient ID: {args.patient_id}")
-            print("Device token (shown once; enter it in the ESP32 setup portal):")
+            print("Device token (shown once; enter it in the ESP32 Serial Monitor):")
             print(token)
+            print(f"Setup Wi-Fi name (shown once): {setup_ssid}")
+            print(f"Setup Wi-Fi password (shown once): {setup_password}")
         else:
             revoke_device(args.credential_id)
             print(f"Revoked device credential {args.credential_id}.")

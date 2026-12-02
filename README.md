@@ -92,10 +92,9 @@ npm run dev -- --host 0.0.0.0
 ```
 
 For hardware use, flash
-[`hardware/esp32_vitals/esp32_vitals.ino`](./hardware/esp32_vitals/esp32_vitals.ino)
-create a patient-bound token with `python backend/provision_device.py create <patient-id>`,
-then provision its Wi-Fi, backend URL, patient ID, and token through the setup portal
-described in [`hardware/esp32_vitals/README.md`](./hardware/esp32_vitals/README.md).
+[`hardware/esp32_vitals/esp32_vitals.ino`](./hardware/esp32_vitals/esp32_vitals.ino),
+then follow the QR-assisted device preparation and phone setup guide in
+[`hardware/esp32_vitals/README.md`](./hardware/esp32_vitals/README.md).
 
 ## Global deployment on Render
 
@@ -126,17 +125,16 @@ data.
    `python backend/provision_user.py <username> --name "<clinician name>"` to
    provision a clinician account securely.
 4. Sign in to the dashboard as a doctor, select the patient, and choose
-   **Connect Sensor** to create a one-time device token. The token is displayed
-   only once and is bound to that patient.
+   **Connect Sensor**. The one-time modal contains a patient-bound upload token
+   and a QR code with unique setup Wi-Fi credentials.
 5. Flash the updated ESP32 firmware and open Serial Monitor at 115200 baud.
-   Send `U` to update the backend URL, patient ID, and token while preserving
-   the device's saved Wi-Fi settings. Enter the HTTPS endpoint
-   `https://pulsenet-api-jjxh.onrender.com/api/vitals` and the values from the
-   dashboard when prompted. Use `C` to open the Wi-Fi portal when Wi-Fi is not
-   configured or needs changing; on an already-provisioned device, leaving its
-   token field blank preserves the saved token. The device validates the HTTPS
-   certificate; older firmware must be reflashed before it can use the cloud
-   endpoint.
+   Send `U` and enter the patient ID, HTTPS endpoint
+   `https://pulsenet-api-jjxh.onrender.com/api/vitals`, device token, and setup
+   Wi-Fi name/password from the modal. Hand the prepared device and QR to the
+   recipient; they scan it, enter their home Wi-Fi details at
+   `http://192.168.4.1`, and save. The portal keeps the device token and
+   pre-fills the backend URL and patient ID. The device validates the HTTPS
+   certificate; older firmware must be reflashed before it can use this flow.
 
 Patient uploads require a per-device token. Dashboard APIs and WebSockets
 require user authentication, and live readings are scoped to the signed-in
