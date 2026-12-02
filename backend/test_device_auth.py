@@ -1,7 +1,8 @@
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from device_auth import device_token_digest, find_device_patient_id
+from provision_device import create_device
 
 
 class DeviceAuthTests(unittest.TestCase):
@@ -33,6 +34,28 @@ class DeviceAuthTests(unittest.TestCase):
         self.assertIsNone(find_device_patient_id("", db))
         self.assertIsNone(find_device_patient_id("short", db))
         db.cursor.assert_not_called()
+
+    @patch("provision_device.secrets.token_urlsafe", return_value="t" * 43)
+    @patch("provision_device.get_db")
+    def test_provisions_patient_bound_digest_and_returns_one_time_token(self, get_db, token):
+        cursor = Mock()
+        cursor.fetchone.side_effect = [(42,), (7,)]
+        db = Mock()
+        db.cursor.return_value = cursor
+        get_db.return_value = db
+
+        credential_id, raw_token = create_device(42)
+
+        self.assertEqual((credential_id, raw_token), (7, "t" * 43))
+        token.assert_called_once_with(32)
+        cursor.execute.assert_any_call("SELECT id FROM patients WHERE id = %s", (42,))
+        cursor.execute.assert_any_call(
+            """INSERT INTO device_credentials (patient_id, token_hash)
+               VALUES (%s, %s) RETURNING id""",
+            (42, device_token_digest("t" * 43)),
+        )
+        db.commit.assert_called_once()
+        db.close.assert_called_once()
 
 
 if __name__ == "__main__":

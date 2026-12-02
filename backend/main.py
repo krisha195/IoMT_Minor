@@ -18,6 +18,7 @@ from models import (
     CaregiverLink, CopilotQuery, SignupRequest, SurgeryRegistration
 )
 from device_auth import find_device_patient_id
+from provision_device import create_device
 from ml_inference import infer_vitals, infer_fall
 from alert_engine import check_alerts, calculate_motion_aware_risk, CLINICAL
 from ai_advisor import (
@@ -239,6 +240,20 @@ def login(req: LoginRequest):
         "access_token": token, "token_type": "bearer",
         "role": user[6], "name": user[1], "patient_id": user[0],
         "care_status": user[7] or "STANDARD_MONITORING"
+    }
+
+@app.post("/api/patients/{patient_id}/devices")
+def provision_patient_device(patient_id: int, user=Depends(get_current_user)):
+    if user.get("role") != "doctor":
+        raise HTTPException(status_code=403, detail="Only doctors can provision patient devices")
+    try:
+        credential_id, token = create_device(patient_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {
+        "credential_id": credential_id,
+        "patient_id": patient_id,
+        "device_token": token,
     }
 
 # ── Vitals Ingestion (IoT Simulator / ESP32 Hardware) ─────────────────────────

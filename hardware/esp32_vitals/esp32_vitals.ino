@@ -468,6 +468,87 @@ bool connectWiFi(bool forcePortal = false) {
   return runConfigurationPortal(setupApName, setupApPassword);
 }
 
+bool readSerialValue(String& value, size_t maxLength, unsigned long timeoutMs) {
+  value = "";
+  const unsigned long start = millis();
+  while (millis() - start < timeoutMs) {
+    while (Serial.available() > 0) {
+      const char character = static_cast<char>(Serial.read());
+      if (character == '\r') {
+        continue;
+      }
+      if (character == '\n') {
+        if (value.length() > 0) {
+          return true;
+        }
+        continue;
+      }
+      if (value.length() >= maxLength) {
+        return false;
+      }
+      value += character;
+    }
+    delay(10);
+  }
+  return false;
+}
+
+void updateBackendConfiguration() {
+  String patientIdText;
+  String apiUrl;
+  String deviceToken;
+
+  Serial.println("[CONFIG] Enter patient ID:");
+  if (!readSerialValue(patientIdText, 10, 120000UL)) {
+    Serial.println("[CONFIG] Timed out or invalid patient ID.");
+    return;
+  }
+  char* patientIdEnd = nullptr;
+  const long patientIdValue = strtol(patientIdText.c_str(), &patientIdEnd, 10);
+  if (patientIdEnd == patientIdText.c_str() ||
+      *patientIdEnd != '\0' ||
+      patientIdValue <= 0 ||
+      patientIdValue > INT_MAX) {
+    Serial.println("[CONFIG] Invalid patient ID.");
+    return;
+  }
+
+  Serial.println("[CONFIG] Enter HTTPS backend URL:");
+  if (!readSerialValue(apiUrl, API_URL_BUFFER_SIZE - 1, 120000UL) ||
+      !isValidApiUrl(apiUrl) ||
+      !apiUrl.startsWith("https://")) {
+    Serial.println("[CONFIG] Invalid backend URL.");
+    return;
+  }
+
+  Serial.println("[CONFIG] Enter device token:");
+  if (!readSerialValue(deviceToken, 128, 120000UL) ||
+      deviceToken.length() < 32) {
+    Serial.println("[CONFIG] Invalid device token.");
+    return;
+  }
+
+  Preferences preferences;
+  if (!preferences.begin(CONFIG_NAMESPACE, false)) {
+    Serial.println("[CONFIG] Could not open device settings.");
+    return;
+  }
+  const size_t apiUrlLength = preferences.putString("api_url", apiUrl);
+  const size_t tokenLength = preferences.putString("device_token", deviceToken);
+  const size_t patientIdLength = preferences.putInt("patient_id", static_cast<int>(patientIdValue));
+  preferences.end();
+
+  if (apiUrlLength == 0 || tokenLength == 0 || patientIdLength == 0) {
+    Serial.println("[CONFIG] Could not save backend settings.");
+    return;
+  }
+
+  API_URL = apiUrl;
+  DEVICE_TOKEN = deviceToken;
+  PATIENT_ID = static_cast<int>(patientIdValue);
+  Serial.println("[CONFIG] Backend settings saved. Existing Wi-Fi settings were preserved.");
+}
+
 // ==================================================
 //                 PRINT ALL VITALS
 // ==================================================
@@ -768,6 +849,8 @@ void loop() {
     if (command == 'C' || command == 'c') {
       Serial.println("[CONFIG] Opening Wi-Fi and backend setup portal...");
       connectWiFi(true);
+    } else if (command == 'U' || command == 'u') {
+      updateBackendConfiguration();
     }
   }
 
