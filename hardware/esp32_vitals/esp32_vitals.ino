@@ -252,66 +252,43 @@ bool isValidApiUrl(const String& url) {
          url.indexOf('@') == -1;
 }
 
-String escapeHtmlAttribute(const String& value) {
-  String escaped;
-  for (size_t i = 0; i < value.length(); i++) {
-    switch (value[i]) {
-      case '&': escaped += F("&amp;"); break;
-      case '"': escaped += F("&quot;"); break;
-      case '\'': escaped += F("&#39;"); break;
-      case '<': escaped += F("&lt;"); break;
-      case '>': escaped += F("&gt;"); break;
-      default: escaped += value[i]; break;
-    }
-  }
-  return escaped;
-}
-
-bool connectWiFi(bool forcePortal = false);
-void updateBackendConfiguration();
-
 String configurationPage(const String& message = "") {
   String page = F(
       "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
-      "<title>PulseNet device setup</title><style>"
-      "body{font:16px Arial,sans-serif;max-width:520px;margin:32px auto;padding:0 18px;color:#182230}"
-      "label{display:block;margin:16px 0}input,button{box-sizing:border-box;width:100%;padding:12px;font-size:16px}"
-      "button{background:#1769aa;color:#fff;border:0;border-radius:6px;margin-top:8px}"
-      "</style></head><body><h1>PulseNet device setup</h1>"
-      "<p>Enter the home Wi-Fi details. The other device settings are already filled in.</p>"
+      "<title>PulseNet device setup</title></head><body><h1>PulseNet device setup</h1>"
   );
   if (message.length() > 0) {
     page += F("<p>");
     page += message;
     page += F("</p>");
   }
-  page += F("<form method='post' action='/save'>"
+  page += F(
+      "<form method='post' action='/save'>"
       "<label>Wi-Fi network name <input name='ssid' maxlength='32' required></label><br>"
       "<label>Wi-Fi password <input name='wifi_password' type='password' maxlength='63'></label><br>"
-      "<label>Backend URL <input name='api_url' maxlength='159' value='");
-  page += escapeHtmlAttribute(API_URL);
-  page += F("' required></label><label>Patient database ID <input name='patient_id' type='number' min='1' value='");
-  page += String(PATIENT_ID);
-  page += F("' required></label><label>Device token (leave blank to keep the saved token) "
-            "<input name='device_token' type='password' maxlength='128'></label>"
-            "<button type='submit'>Save and connect</button></form></body></html>");
+      "<label>Backend URL <input name='api_url' maxlength='159' "
+      "placeholder='https://your-api.onrender.com/api/vitals' required></label><br>"
+      "<label>Patient database ID <input name='patient_id' type='number' min='1' required></label><br>"
+      "<label>Device token (leave blank to keep the saved token) "
+      "<input name='device_token' type='password' maxlength='128'></label><br>"
+      "<button type='submit'>Save and connect</button></form></body></html>"
+  );
   return page;
 }
 
-bool runConfigurationPortal(const String& setupApName, const String& setupApPassword) {
-  if (!WiFi.softAP(setupApName.c_str(), setupApPassword.c_str())) {
+bool runConfigurationPortal(const char* setupApName, const char* setupApPassword) {
+  if (!WiFi.softAP(setupApName, setupApPassword)) {
     Serial.println("[Wi-Fi] Could not start the setup network.");
     return false;
   }
 
-  Serial.printf("[Wi-Fi] Setup network: %s\n", setupApName.c_str());
-  Serial.printf("[Wi-Fi] Setup password: %s\n", setupApPassword.c_str());
+  Serial.printf("[Wi-Fi] Setup network: %s\n", setupApName);
+  Serial.printf("[Wi-Fi] Temporary setup password (visible over USB Serial): %s\n", setupApPassword);
   Serial.print("[Wi-Fi] Open http://");
   Serial.print(WiFi.softAPIP());
   Serial.println("/ to configure the device.");
 
   bool configurationSubmitted = false;
-  bool restartSetupNetwork = false;
   String configuredSsid;
   String configuredPassword;
   String configuredApiUrl;
@@ -396,23 +373,10 @@ bool runConfigurationPortal(const String& setupApName, const String& setupApPass
   const unsigned long portalStart = millis();
   while (!configurationSubmitted && millis() - portalStart < 300000UL) {
     configServer.handleClient();
-    if (Serial.available() > 0) {
-      const char command = static_cast<char>(Serial.read());
-      if (command == 'U' || command == 'u') {
-        updateBackendConfiguration();
-      } else if (command == 'C' || command == 'c') {
-        restartSetupNetwork = true;
-        break;
-      }
-    }
     delay(10);
   }
   configServer.stop();
   WiFi.softAPdisconnect(true);
-
-  if (restartSetupNetwork) {
-    return connectWiFi(true);
-  }
 
   if (!configurationSubmitted) {
     Serial.println("[Wi-Fi] Setup timed out. Send C in Serial Monitor to retry.");
@@ -443,7 +407,7 @@ bool runConfigurationPortal(const String& setupApName, const String& setupApPass
   return true;
 }
 
-bool connectWiFi(bool forcePortal) {
+bool connectWiFi(bool forcePortal = false) {
   if (!forcePortal &&
       WiFi.status() == WL_CONNECTED &&
       isValidApiUrl(API_URL) &&
@@ -463,13 +427,23 @@ bool connectWiFi(bool forcePortal) {
   String savedWifiPassword = preferences.getString("wifi_pass", "");
   String savedDeviceToken = preferences.getString("device_token", "");
   int savedPatientId = preferences.getInt("patient_id", 0);
-  String setupApName = preferences.getString("setup_ssid", "");
-  String setupApPassword = preferences.getString("setup_pass", "");
   preferences.end();
 
-  API_URL = savedApiUrl;
-  DEVICE_TOKEN = savedDeviceToken;
-  PATIENT_ID = savedPatientId;
+  char setupApName[32];
+  snprintf(
+      setupApName,
+      sizeof(setupApName),
+      "%s-%04X",
+      CONFIG_AP_PREFIX,
+      static_cast<unsigned int>(ESP.getEfuseMac() & 0xFFFF)
+  );
+  char setupApPassword[9];
+  snprintf(
+      setupApPassword,
+      sizeof(setupApPassword),
+      "%08lX",
+      static_cast<unsigned long>(esp_random())
+  );
 
   const bool needsPortal = forcePortal ||
       savedWifiSsid.length() == 0 ||
@@ -498,32 +472,6 @@ bool connectWiFi(bool forcePortal) {
       return true;
     }
     Serial.println("[Wi-Fi] Saved network unavailable; opening setup.");
-  }
-
-  if (setupApName.length() == 0 && setupApPassword.length() == 0) {
-    char fallbackApName[32];
-    snprintf(
-        fallbackApName,
-        sizeof(fallbackApName),
-        "%s-%04X",
-        CONFIG_AP_PREFIX,
-        static_cast<unsigned int>(ESP.getEfuseMac() & 0xFFFF)
-    );
-    char fallbackApPassword[9];
-    snprintf(
-        fallbackApPassword,
-        sizeof(fallbackApPassword),
-        "%08lX",
-        static_cast<unsigned long>(esp_random())
-    );
-    setupApName = fallbackApName;
-    setupApPassword = fallbackApPassword;
-  } else if (setupApName.length() == 0 ||
-             setupApName.length() > 31 ||
-             setupApPassword.length() < 8 ||
-             setupApPassword.length() > 63) {
-    Serial.println("[CONFIG] Saved setup Wi-Fi credentials are invalid.");
-    return false;
   }
 
   WiFi.mode(WIFI_AP);
@@ -559,8 +507,6 @@ void updateBackendConfiguration() {
   String patientIdText;
   String apiUrl;
   String deviceToken;
-  String setupSsid;
-  String setupPassword;
 
   Serial.println("[CONFIG] Enter patient ID:");
   if (!readSerialValue(patientIdText, 10, 120000UL)) {
@@ -592,20 +538,6 @@ void updateBackendConfiguration() {
     return;
   }
 
-  Serial.println("[CONFIG] Enter setup Wi-Fi name:");
-  if (!readSerialValue(setupSsid, 31, 120000UL) ||
-      setupSsid.length() == 0) {
-    Serial.println("[CONFIG] Invalid setup Wi-Fi name.");
-    return;
-  }
-
-  Serial.println("[CONFIG] Enter setup Wi-Fi password:");
-  if (!readSerialValue(setupPassword, 63, 120000UL) ||
-      setupPassword.length() < 8) {
-    Serial.println("[CONFIG] Invalid setup Wi-Fi password.");
-    return;
-  }
-
   Preferences preferences;
   if (!preferences.begin(CONFIG_NAMESPACE, false)) {
     Serial.println("[CONFIG] Could not open device settings.");
@@ -614,12 +546,9 @@ void updateBackendConfiguration() {
   const size_t apiUrlLength = preferences.putString("api_url", apiUrl);
   const size_t tokenLength = preferences.putString("device_token", deviceToken);
   const size_t patientIdLength = preferences.putInt("patient_id", static_cast<int>(patientIdValue));
-  const size_t setupSsidLength = preferences.putString("setup_ssid", setupSsid);
-  const size_t setupPasswordLength = preferences.putString("setup_pass", setupPassword);
   preferences.end();
 
-  if (apiUrlLength == 0 || tokenLength == 0 || patientIdLength == 0 ||
-      setupSsidLength == 0 || setupPasswordLength == 0) {
+  if (apiUrlLength == 0 || tokenLength == 0 || patientIdLength == 0) {
     Serial.println("[CONFIG] Could not save backend settings.");
     return;
   }
@@ -627,7 +556,7 @@ void updateBackendConfiguration() {
   API_URL = apiUrl;
   DEVICE_TOKEN = deviceToken;
   PATIENT_ID = static_cast<int>(patientIdValue);
-  Serial.println("[CONFIG] Backend and setup Wi-Fi settings saved. Existing home Wi-Fi settings were preserved.");
+  Serial.println("[CONFIG] Backend settings saved. Existing Wi-Fi settings were preserved.");
 }
 
 // ==================================================

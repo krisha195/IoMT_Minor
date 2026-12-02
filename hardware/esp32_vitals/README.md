@@ -61,18 +61,24 @@ For local testing, the computer running the backend and the ESP32 must be on the
 
 ## 4. Flash and provision the ESP32
 
-1. Open [`esp32_vitals.ino`](./esp32_vitals.ino), select the correct ESP32 board and COM port, and upload the sketch.
-2. A doctor signs in to the dashboard, selects the patient, and chooses **Connect Sensor**. The modal displays the one-time upload token and a QR code for that device's setup Wi-Fi. Keep the token and QR private; the QR does not contain the home Wi-Fi password or upload token.
-3. Connect the ESP32 to a desktop computer by USB, close Serial Monitor, and click **Provision ESP32 over USB** in the dashboard. In Chrome or Edge, select the board's COM port. The dashboard sends the patient assignment, upload token, and setup-network credentials automatically.
-4. Give the prepared device and its downloaded QR code to the recipient. They scan the QR with their phone to join the sensor setup Wi-Fi, then browse to `http://192.168.4.1`. The QR can also be printed from the downloaded image.
-5. On the phone, enter the owner's home Wi-Fi name and password (2.4 GHz network). The backend URL and patient ID are prefilled; leave the device-token field blank. Save and allow the device to connect.
-6. Place a finger on the MAX30102 and verify successful uploads in Serial Monitor/dashboard. Device settings persist across restarts. To reopen setup from Serial Monitor, send `C`.
+1. Open [`esp32_vitals.ino`](./esp32_vitals.ino), select the correct ESP32 board and COM port, and upload the sketch. No Wi-Fi password or backend address needs to be edited into the source.
+2. Open **Tools > Serial Monitor** at **115200 baud**. On first setup, the ESP32 prints a unique setup-network name, temporary password, and setup-page address.
+3. From a phone or computer, join that `PulseNet-Setup-...` Wi-Fi network. The password is shown only in the USB Serial Monitor. Open the printed address (usually `http://192.168.4.1`) in a browser.
+4. Enter:
+   - The owner's Wi-Fi name and password (use a 2.4 GHz network).
+   - `http://<backend-computer-LAN-IP>:8001/api/vitals`
+   - The patient's actual database ID. Do not assume it is `2`; check the database or login response.
+   - A device token created for that patient with `python backend/provision_device.py create <patient-id>`.
+5. Save the settings. The ESP32 stores Wi-Fi and device settings in its non-volatile preferences and reconnects on later boots. To change them, send `C` in the Serial Monitor to reopen setup.
+6. Place a finger on the MAX30102 and check Serial Monitor for successful HTTP uploads. Open the frontend on the same LAN and log into the matching patient account.
 
-The QR and token are shown only when the doctor creates the device credential.
-Download the QR before closing the modal. If the dashboard and recipient use
-the same phone, display the QR on another screen or print it before handoff.
-If Web Serial is unavailable, the installer can perform the same one-time
-preparation through Serial Monitor by sending `U` and entering the prompts.
+For an already configured device running the updated firmware, send `U` in the
+Serial Monitor to change only the patient ID, backend URL, and device token.
+Enter each value when prompted; the existing Wi-Fi name and password remain
+unchanged. In the setup portal, an empty device-token field preserves the
+currently saved token, allowing an already-provisioned device to be joined to
+Wi-Fi without reissuing its token. For the deployed site, a doctor can create a
+one-time token with **Connect Sensor** on the selected patient's dashboard.
 Do not paste tokens into screenshots, source files, or chat messages.
 
 Stop `backend/simulator.py` while validating physical readings; it sends synthetic readings to the same API. For direct Wi-Fi uploads, do not also run `hardware/serial_bridge.py`.
@@ -81,7 +87,7 @@ Stop `backend/simulator.py` while validating physical readings; it sends synthet
 
 - For global deployments, use the backend's HTTPS URL and a per-device token. The firmware validates server certificates using the ESP32 trust bundle. Create/revoke tokens with `backend/provision_device.py`; never put tokens in source control or share them in screenshots/logs.
 - Plain HTTP is only for a trusted private LAN pilot. Do not forward the local backend port from your router.
-- The setup Wi-Fi password is a one-time generated credential displayed with the QR on the doctor's dashboard and stored in ESP32 NVS during device preparation. Treat the QR as access to the local setup portal.
+- The setup portal's temporary password is printed over USB Serial. Treat access to the board/serial connection as physical access to its network setup.
 - Device settings, including the upload token, are stored in ESP32 NVS. Anyone with physical access and suitable hardware tools may be able to extract flash contents.
 - MAX30102 readings depend on finger contact and motion. The LM35 measures its local sensor temperature, not core body temperature; the firmware also uses a fallback when its reading is outside its configured range. Validate readings against appropriate reference equipment.
 - This prototype is not a medical diagnostic or emergency-monitoring device.

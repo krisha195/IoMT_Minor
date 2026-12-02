@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock, patch
 
 from device_auth import device_token_digest, find_device_patient_id
 from provision_device import create_device
@@ -35,25 +35,19 @@ class DeviceAuthTests(unittest.TestCase):
         self.assertIsNone(find_device_patient_id("short", db))
         db.cursor.assert_not_called()
 
-    @patch("provision_device.secrets.token_hex", return_value="A1B2C3")
-    @patch("provision_device.secrets.token_urlsafe", side_effect=["t" * 43, "p" * 16])
+    @patch("provision_device.secrets.token_urlsafe", return_value="t" * 43)
     @patch("provision_device.get_db")
-    def test_provisions_patient_bound_credentials_and_returns_setup_network_once(
-        self, get_db, token, token_hex
-    ):
+    def test_provisions_patient_bound_digest_and_returns_one_time_token(self, get_db, token):
         cursor = Mock()
         cursor.fetchone.side_effect = [(42,), (7,)]
         db = Mock()
         db.cursor.return_value = cursor
         get_db.return_value = db
 
-        credential_id, raw_token, setup_ssid, setup_password = create_device(42)
+        credential_id, raw_token = create_device(42)
 
         self.assertEqual((credential_id, raw_token), (7, "t" * 43))
-        self.assertEqual(setup_ssid, "PulseNet-A1B2C3")
-        self.assertEqual(setup_password, "p" * 16)
-        token.assert_has_calls([call(32), call(12)])
-        token_hex.assert_called_once_with(3)
+        token.assert_called_once_with(32)
         cursor.execute.assert_any_call("SELECT id FROM patients WHERE id = %s", (42,))
         cursor.execute.assert_any_call(
             """INSERT INTO device_credentials (patient_id, token_hash)
