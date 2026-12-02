@@ -518,7 +518,7 @@ export default function PatientDashboard() {
             <div style={{ display: 'grid', gridTemplateColumns: '240px 1fr', gap: 0, height: 'calc(100vh - 140px)', background: 'var(--bg-surface)', border: '1px solid var(--border-default)', borderRadius: 12, overflow: 'hidden', boxShadow: 'var(--shadow-sm)' }}>
               <DoctorList selected={chatDoctor} onSelect={setChatDoctor} />
               {chatDoctor
-                ? <ChatPanel currentUserId={user.patient_id} otherUserId={chatDoctor.id} otherName={chatDoctor.name} />
+                ? <ChatPanel key={`${user.patient_id}-${chatDoctor.id}`} currentUserId={user.patient_id} otherUserId={chatDoctor.id} otherName={chatDoctor.name} />
                 : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-light)', fontSize: 14 }}>Select a doctor to start chatting</div>
               }
             </div>

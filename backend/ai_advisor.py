@@ -395,85 +395,89 @@ def answer_caregiver_query(patient_id: int, question: str, db):
     name = prow[0] if prow else "Patient"
     surg = prow[2] if prow and prow[2] else "recent surgery"
 
-    # Fetch surgery history & discharge instructions
     c.execute("SELECT doctor_instructions, discharge_summary FROM surgery_history WHERE patient_id=%s ORDER BY id DESC LIMIT 1", (patient_id,))
     srow = c.fetchone()
-    doc_instructions = srow[0] if srow and srow[0] else "Follow sterile wound care, take prescribed medications, perform breathing exercises."
+    doc_instructions = srow[0] if srow and srow[0] else "No discharge instructions are recorded. Contact the patient's care team for patient-specific guidance."
 
-    # Fetch active medications
     c.execute("SELECT name, dosage, frequency, instructions FROM medications WHERE patient_id=%s AND status='active'", (patient_id,))
     meds = c.fetchall()
     med_list_str = ", ".join([f"{m[0]} ({m[1]}, {m[2]})" for m in meds])
 
-    # Fetch pending tasks
     c.execute("SELECT title, scheduled_time, instructions FROM care_tasks WHERE patient_id=%s AND status='pending'", (patient_id,))
     tasks = c.fetchall()
     task_list_str = "; ".join([f"{t[0]} at {t[1]}" for t in tasks])
 
-    # Fetch latest vitals
     c.execute("SELECT hr, spo2, temperature FROM vitals WHERE patient_id=%s ORDER BY timestamp DESC LIMIT 1", (patient_id,))
     vrow = c.fetchone()
     v_str = f"HR {vrow[0]} bpm, SpO₂ {vrow[1]}%, Temp {vrow[2]} °C" if vrow and vrow[0] is not None else "No vitals yet"
 
-    q_lower = question.lower()
+    q_lower = question.casefold()
     response_text = ""
     escalation_needed = False
 
-    if any(k in q_lower for k in ["wound", "dressing", "incision", "bandage", "pus", "bleed", "redness"]):
+    if any(k in q_lower for k in [
+        "chest pain", "pain in my chest", "chest pressure", "chest tightness", "tightness in my chest",
+        "shortness of breath", "difficulty breathing", "trouble breathing", "can't breathe",
+        "cannot breathe", "faint", "unconscious", "severe pain", "heavy bleeding",
+    ]):
         response_text = (
-            f"**Wound Care Guidance for {name} ({surg}):**\n"
-            f"• Verified Doctor's Instructions: {doc_instructions}\n"
-            "• Keep surgical incision sites dry and protected.\n"
-            "• Inspect daily for 'REEDA': Redness, Edema, Ecchymosis, Drainage, Approximation.\n"
-            "• 🚨 **Warning Signs to Escalate:** If you notice spreading redness >2cm, foul odor, cloudy discharge, or severe warmth, contact Dr. Sharma immediately."
+            "These symptoms may need urgent medical evaluation. Call your local emergency number now "
+            "for chest pain or pressure, trouble breathing, fainting, or uncontrolled bleeding. "
+            "Do not wait for an AI response if symptoms are severe."
         )
-        if "pus" in q_lower or "bleed" in q_lower:
+        escalation_needed = True
+
+    elif any(k in q_lower for k in ["wound", "dressing", "incision", "bandage", "pus", "bleed", "redness"]):
+        response_text = (
+            f"**Wound-care information for {name} ({surg}):**\n"
+            f"• Discharge instructions on record: {doc_instructions}\n"
+            "• Follow the clinician's instructions. If they are missing or unclear, contact the care team "
+            "before changing wound care.\n"
+            "• Contact the care team promptly about worsening redness, drainage, odor, or bleeding."
+        )
+        if any(k in q_lower for k in ["pus", "bleed"]):
             escalation_needed = True
 
-    elif any(k in q_lower for k in ["medicine", "medication", "pill", "tablet", "dose", "antibiotic", "pain"]):
+    elif any(k in q_lower for k in ["fever", "temperature", "chill", "sweat"]):
         response_text = (
-            f"**Medication Schedule for {name}:**\n"
-            f"• Currently Active Prescriptions: {med_list_str if med_list_str else 'None recorded'}\n"
-            "• Always give oral antibiotics with plenty of water and complete the full prescribed duration.\n"
-            "• If using SOS pain medication (like Paracetamol or Tramadol), space doses at least 6-8 hours apart.\n"
-            "• ⚠️ Do not administer Aspirin or NSAIDs unless explicitly cleared by your surgical team due to post-operative bleeding risks."
-        )
-
-    elif any(k in q_lower for k in ["fever", "temperature", "hot", "chill", "cold", "sweat"]):
-        response_text = (
-            f"**Temperature & Fever Management:**\n"
-            f"• Current Reading: {v_str}\n"
-            "• Standard target range is 25.0 °C to 35.0 °C. Readings >35.0 °C require monitoring.\n"
-            "• If temperature exceeds 36.5 °C, administer authorized cooling measures/paracetamol and inform the on-call medical team."
+            f"**Temperature concern for {name}:**\n"
+            f"• Latest recorded reading: {v_str}\n"
+            "• Follow the discharge plan and contact the care team for patient-specific advice. "
+            "Seek urgent help for severe symptoms such as confusion, trouble breathing, chest pain, or fainting."
         )
         escalation_needed = True
 
-    elif any(k in q_lower for k in ["breath", "dizzy", "faint", "fall", "chest", "pain"]):
+    elif any(k in q_lower for k in ["dizzy", "lightheaded", "fall"]):
         response_text = (
-            f"**Acute Symptom Assessment:**\n"
-            f"• Current Vitals: {v_str}\n"
-            "• Have the patient sit comfortably in an armchair or lie with head elevated.\n"
-            "• Encourage slow, deep breaths through the nose and out through pursed lips.\n"
-            "• 🚨 **Emergency Protocol:** If shortness of breath is sudden, accompanied by chest pressure, coughing up blood, or fainting, contact emergency services (112 / 108 / 911) immediately."
+            "Help the patient sit or lie down to reduce the chance of a fall, and contact the care team "
+            "for guidance. Call emergency services for fainting, injury, chest pain, or trouble breathing."
         )
         escalation_needed = True
+
+    elif any(k in q_lower for k in ["medicine", "medication", "pill", "tablet", "dose", "antibiotic", "pain medication", "pain medicine"]):
+        response_text = (
+            f"**Recorded medications for {name}:**\n"
+            f"• Active prescriptions: {med_list_str if med_list_str else 'None recorded'}\n"
+            "• Follow the prescription label and clinician's instructions exactly. This assistant cannot "
+            "recommend a dose change; contact the prescriber or pharmacist if instructions are unclear."
+        )
 
     elif any(k in q_lower for k in ["task", "today", "schedule", "pending", "do"]):
         response_text = (
-            f"**Today's Care Plan Checklist for {name}:**\n"
-            f"• Pending Tasks: {task_list_str if task_list_str else 'All tasks for today are completed! ✓'}\n"
-            "• Prioritize breathing exercises (spirometry) every 2 hours and scheduled wound checks.\n"
-            "• Remember to mark each completed item on the dashboard checklist."
+            f"**Pending care tasks for {name}:**\n"
+            f"• Pending tasks: {task_list_str if task_list_str else 'No pending tasks are recorded.'}\n"
+            "• Use the dashboard checklist to review task instructions and mark completed items."
         )
 
     else:
         response_text = (
-            f"**AI Home Caregiver Guidance for {name}:**\n"
-            f"Based on {name}'s post-treatment recovery plan for {surg}:\n"
-            f"• Current Vitals: {v_str}\n"
-            f"• Doctor's Key Directive: {doc_instructions}\n"
-            f"• Active Medications: {med_list_str}\n\n"
-            "Ensure the patient remains hydrated, follows the gentle mobility schedule, and reports any sudden spike in pain or fever."
+            f"I can help find information recorded for {name} ({surg}).\n"
+            f"• Latest recorded vitals: {v_str}\n"
+            f"• Discharge instructions: {doc_instructions}\n"
+            f"• Active prescriptions: {med_list_str if med_list_str else 'None recorded'}\n"
+            f"• Pending tasks: {task_list_str if task_list_str else 'None recorded'}\n\n"
+            "Ask about recorded wound-care instructions, medications, symptoms, or pending tasks. "
+            "For urgent symptoms, contact emergency services or the care team."
         )
 
     return {

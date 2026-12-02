@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import api from '../api'
 
 const QUICK_PROMPTS = [
@@ -18,28 +18,41 @@ export default function AICaregiverCopilot({ patientId, patientName = 'Patient' 
   ])
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(false)
+  const bottomRef = useRef(null)
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, loading])
 
   const askCopilot = async (questionText) => {
-    const q = questionText || query
+    const q = (questionText || query).trim()
     if (!q.trim()) return
 
-    const newMsgs = [...messages, { sender: 'user', text: q }]
-    setMessages(newMsgs)
+    setMessages(prev => [...prev, { sender: 'user', text: q }])
     setQuery('')
     setLoading(true)
 
     try {
       const { data } = await api.post(`/api/recovery/${patientId}/copilot/ask`, { question: q })
-      setMessages([...newMsgs, {
+      if (typeof data.answer !== 'string' || !data.answer.trim()) {
+        throw new Error('The assistant returned an empty answer')
+      }
+      setMessages(prev => [...prev, {
         sender: 'copilot',
         text: data.answer,
         escalation: data.escalation_recommended,
         disclaimer: data.disclaimer
       }])
-    } catch {
-      setMessages([...newMsgs, {
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      const errorText = err.response?.status === 401
+        ? 'Your session expired. Sign in again to continue.'
+        : typeof detail === 'string'
+          ? detail
+          : 'The assistant is unavailable. Check your connection and try again.'
+      setMessages(prev => [...prev, {
         sender: 'copilot',
-        text: 'Sorry, I encountered an issue retrieving the care plan. Please consult your physician directly.'
+        text: errorText
       }])
     } finally {
       setLoading(false)
@@ -127,9 +140,10 @@ export default function AICaregiverCopilot({ patientId, patientName = 'Patient' 
 
         {loading && (
           <div style={{ alignSelf: 'flex-start', color: 'var(--text-secondary)', fontSize: 12, padding: 8 }}>
-            AI Copilot is reviewing verified recovery instructions...
+            Reviewing the patient's recorded care information...
           </div>
         )}
+        <div ref={bottomRef} />
       </div>
 
       {/* Input */}

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import api, { createAuthenticatedWebSocket } from '../api'
 
 function Avatar({ name, color }) {
@@ -25,21 +25,27 @@ export default function ChatPanel({ currentUserId, otherUserId, otherName }) {
   const [messages, setMessages] = useState([])
   const [input, setInput]       = useState('')
   const [wsConnected, setWsConnected] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const [sendError, setSendError] = useState('')
+  const [assistantReplyError, setAssistantReplyError] = useState('')
+  const [sending, setSending] = useState(false)
   const bottomRef = useRef(null)
   const wsRef     = useRef(null)
 
-  const fetchMessages = async () => {
+  const fetchMessages = useCallback(async () => {
     if (!otherUserId || !currentUserId) return
     try {
       const { data } = await api.get(`/api/messages/${currentUserId}/${otherUserId}`)
+      if (!Array.isArray(data)) throw new Error('Invalid messages response')
       setMessages(data)
+      setLoadError('')
     } catch (err) {
       console.error('Fetch messages error:', err)
+      setLoadError('Could not load messages. Check your connection and try again.')
     }
-  }
+  }, [currentUserId, otherUserId])
 
   useEffect(() => {
-    setMessages([])
     fetchMessages()
     if (!currentUserId || !otherUserId) return
 
@@ -64,7 +70,9 @@ export default function ChatPanel({ currentUserId, otherUserId, otherName }) {
             })
           }
         }
-      } catch (err) {}
+      } catch (err) {
+        console.error('Invalid chat event:', err)
+      }
     }
 
     const poll = setInterval(fetchMessages, 2500)
@@ -72,7 +80,7 @@ export default function ChatPanel({ currentUserId, otherUserId, otherName }) {
       socket.close()
       clearInterval(poll)
     }
-  }, [currentUserId, otherUserId])
+  }, [currentUserId, otherUserId, fetchMessages])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -80,7 +88,7 @@ export default function ChatPanel({ currentUserId, otherUserId, otherName }) {
 
   const send = async e => {
     e.preventDefault()
-    if (!input.trim() || !otherUserId || !currentUserId) return
+    if (sending || !input.trim() || !otherUserId || !currentUserId) return
 
     if (Number(currentUserId) === Number(otherUserId)) {
       alert("You are signed into the same user ID in this tab. To test two-way live chat, sign in as the other account in a separate browser profile.")
@@ -89,6 +97,9 @@ export default function ChatPanel({ currentUserId, otherUserId, otherName }) {
 
     const text = input.trim()
     setInput('')
+    setSendError('')
+    setAssistantReplyError('')
+    setSending(true)
 
     try {
       const { data } = await api.post('/api/messages', {
@@ -97,6 +108,7 @@ export default function ChatPanel({ currentUserId, otherUserId, otherName }) {
         message: text
       })
       if (data) {
+        setAssistantReplyError(data.assistant_reply_error || '')
         setMessages(prev => {
           if (prev.some(m => m.id === data.id)) return prev
           return [...prev, data]
@@ -105,7 +117,11 @@ export default function ChatPanel({ currentUserId, otherUserId, otherName }) {
       setTimeout(fetchMessages, 400)
     } catch (err) {
       console.error('Failed to send message:', err)
-      fetchMessages()
+      setInput(text)
+      const detail = err.response?.data?.detail
+      setSendError(typeof detail === 'string' ? detail : 'Message was not sent. Check your connection and try again.')
+    } finally {
+      setSending(false)
     }
   }
 
@@ -145,6 +161,12 @@ export default function ChatPanel({ currentUserId, otherUserId, otherName }) {
       {isSelfChat && (
         <div style={{ background: '#fffbeb', borderBottom: '1px solid #fde68a', padding: '10px 16px', color: '#92400e', fontSize: 12 }}>
           ⚠️ <strong>Single-Browser Session Detected:</strong> Both sides are sharing ID #{currentUserId}. To test two-way live chat, sign in as the other account in a separate browser profile.
+        </div>
+      )}
+
+      {(sendError || loadError || assistantReplyError) && (
+        <div role="alert" style={{ padding: '9px 16px', background: '#fef2f2', color: '#991b1b', borderBottom: '1px solid #fecaca', fontSize: 12 }}>
+          {sendError || assistantReplyError || loadError}
         </div>
       )}
 
@@ -251,6 +273,7 @@ export default function ChatPanel({ currentUserId, otherUserId, otherName }) {
           value={input}
           onChange={e => setInput(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) send(e) }}
+          disabled={sending || isSelfChat}
           placeholder="Type a clinical message..."
           style={{
             flex: 1, padding: '10px 16px', background: '#ffffff',
@@ -261,11 +284,11 @@ export default function ChatPanel({ currentUserId, otherUserId, otherName }) {
           onFocus={e => { e.target.style.borderColor = 'var(--primary)'; e.target.style.boxShadow = '0 0 0 3px rgba(37, 99, 235, 0.12)' }}
           onBlur={e  => { e.target.style.borderColor = 'var(--border-default)'; e.target.style.boxShadow = 'var(--shadow-xs)' }}
         />
-        <button type="submit" disabled={!input.trim()} style={{
+        <button type="submit" disabled={!input.trim() || sending || isSelfChat} style={{
           width: 40, height: 40, borderRadius: '50%',
-          background: input.trim() ? 'var(--primary)' : 'var(--bg-subtle)',
-          border: 'none', color: input.trim() ? '#ffffff' : 'var(--text-muted)',
-          cursor: input.trim() ? 'pointer' : 'default',
+          background: input.trim() && !sending && !isSelfChat ? 'var(--primary)' : 'var(--bg-subtle)',
+          border: 'none', color: input.trim() && !sending && !isSelfChat ? '#ffffff' : 'var(--text-muted)',
+          cursor: input.trim() && !sending && !isSelfChat ? 'pointer' : 'default',
           fontSize: 16, display: 'flex', alignItems: 'center', justifyContent: 'center',
           transition: 'all 0.15s ease', flexShrink: 0,
           boxShadow: input.trim() ? '0 1px 3px rgba(37, 99, 235, 0.3)' : 'none'

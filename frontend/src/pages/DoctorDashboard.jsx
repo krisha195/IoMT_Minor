@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
-import api, { apiBaseURL, createAuthenticatedWebSocket } from '../api'
+import api, { createAuthenticatedWebSocket } from '../api'
 import Sidebar from '../components/Sidebar'
 import VitalCard from '../components/VitalCard'
 import VitalsChart from '../components/VitalsChart'
@@ -13,7 +13,6 @@ import MedicationTracker from '../components/MedicationTracker'
 import SurgeryHistory from '../components/SurgeryHistory'
 import DeteriorationAlerts from '../components/DeteriorationAlerts'
 import RecoveryProgress from '../components/RecoveryProgress'
-import CaregiverCoordination from '../components/CaregiverCoordination'
 import MotionCard from '../components/MotionCard'
 
 export default function DoctorDashboard() {
@@ -724,6 +723,7 @@ export default function DoctorDashboard() {
               </div>
               {chatPatient && (
                 <ChatPanel
+                  key={`${user.patient_id}-${chatPatient.id}`}
                   currentUserId={user.patient_id}
                   otherUserId={chatPatient.id}
                   otherName={chatPatient.name}

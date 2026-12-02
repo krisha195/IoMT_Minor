@@ -4,7 +4,7 @@ from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
 from datetime import datetime, timedelta
 from typing import List, Dict, Any, Optional
-import asyncio, json, os
+import asyncio, json, logging, os
 from statistics import mean, pstdev
 from functools import partial
 from dotenv import load_dotenv
@@ -28,6 +28,7 @@ from ai_advisor import (
 )
 
 load_dotenv(os.path.join(os.path.dirname(__file__), '.env'))
+logger = logging.getLogger(__name__)
 
 SECRET_KEY = os.getenv("SECRET_KEY")
 if not SECRET_KEY:
@@ -1250,8 +1251,13 @@ def get_latest_vitals(patient_id: int, user=Depends(get_current_user)):
         db.close()
 
 # ── Chat Messaging ────────────────────────────────────────────────────────────
+def require_chat_owner(user_id: int, user: dict):
+    if user.get("role") not in {"doctor", "patient"} or user.get("sub") != str(user_id):
+        raise HTTPException(status_code=403, detail="You can only access your own chat account")
+
 @app.get("/api/messages/unread/{user_id}")
 def get_unread_count(user_id: int, user=Depends(get_current_user)):
+    require_chat_owner(user_id, user)
     db = get_db()
     try:
         c = db.cursor()
@@ -1264,9 +1270,20 @@ def get_unread_count(user_id: int, user=Depends(get_current_user)):
 
 @app.get("/api/messages/{user_id}/{other_id}")
 def get_messages(user_id: int, other_id: int, user=Depends(get_current_user)):
+    require_chat_owner(user_id, user)
+    if user_id == other_id:
+        raise HTTPException(status_code=400, detail="Choose another user to open a conversation")
+
     db = get_db()
     try:
         c = db.cursor()
+        c.execute("SELECT role FROM patients WHERE id=%s", (other_id,))
+        other_user = c.fetchone()
+        if not other_user:
+            raise HTTPException(status_code=404, detail="Chat user not found")
+        if other_user[0] == user.get("role"):
+            raise HTTPException(status_code=403, detail="Chats are available between doctors and patients")
+
         c.execute("""
             SELECT m.id, m.sender_id, m.receiver_id, m.message, m.timestamp, m.is_read, p.name as sender_name
             FROM messages m JOIN patients p ON m.sender_id = p.id
@@ -1276,16 +1293,47 @@ def get_messages(user_id: int, other_id: int, user=Depends(get_current_user)):
         rows = c.fetchall()
         c.execute("UPDATE messages SET is_read=TRUE WHERE receiver_id=%s AND sender_id=%s", (user_id, other_id))
         db.commit()
-        return [{"id":r[0],"sender_id":r[1],"receiver_id":r[2],"message":r[3],
-                 "timestamp":str(r[4]),"is_read":r[5],"sender_name":r[6]} for r in rows]
+        messages = []
+        for row in rows:
+            is_assistant = row[3].startswith("AI Assistant: ")
+            messages.append({
+                "id": row[0],
+                "sender_id": row[1],
+                "receiver_id": row[2],
+                "message": row[3][len("AI Assistant: "):] if is_assistant else row[3],
+                "timestamp": str(row[4]),
+                "is_read": row[5],
+                "sender_name": "AI Assistant" if is_assistant else row[6],
+            })
+        return messages
     finally:
         db.close()
 
 @app.post("/api/messages")
 async def send_message(req: MessageRequest, user=Depends(get_current_user)):
+    require_chat_owner(req.sender_id, user)
+    if not req.message.strip():
+        raise HTTPException(status_code=400, detail="Message cannot be blank")
+    if req.sender_id == req.receiver_id:
+        raise HTTPException(status_code=400, detail="You cannot send a message to yourself")
+
     db = get_db()
     try:
         c = db.cursor()
+        c.execute("SELECT name, role FROM patients WHERE id=%s", (req.sender_id,))
+        sender = c.fetchone()
+        if not sender:
+            raise HTTPException(status_code=404, detail="Sender account not found")
+        if sender[1] != user.get("role"):
+            raise HTTPException(status_code=403, detail="Sender account does not match your role")
+
+        c.execute("SELECT name, role FROM patients WHERE id=%s", (req.receiver_id,))
+        recipient = c.fetchone()
+        if not recipient:
+            raise HTTPException(status_code=404, detail="Recipient account not found")
+        if recipient[1] == sender[1]:
+            raise HTTPException(status_code=403, detail="Chats are available between doctors and patients")
+
         c.execute(
             "INSERT INTO messages (sender_id,receiver_id,message) VALUES (%s,%s,%s) RETURNING id,timestamp",
             (req.sender_id, req.receiver_id, req.message)
@@ -1295,10 +1343,6 @@ async def send_message(req: MessageRequest, user=Depends(get_current_user)):
             raise HTTPException(status_code=500, detail="Message insert failed")
         db.commit()
 
-        c.execute("SELECT name FROM patients WHERE id=%s", (req.sender_id,))
-        name_row = c.fetchone()
-        sender_name = name_row[0] if name_row else "Unknown"
-
         msg_data = {
             "event": "chat",
             "id": row[0],
@@ -1306,37 +1350,43 @@ async def send_message(req: MessageRequest, user=Depends(get_current_user)):
             "receiver_id": req.receiver_id,
             "message": req.message,
             "timestamp": str(row[1]),
-            "sender_name": sender_name
+            "sender_name": sender[0]
         }
         await manager.send_chat(req.receiver_id, msg_data)
         await manager.send_chat(req.sender_id, msg_data)
 
-        # If a patient messages the doctor (id=1) and the doctor is currently away from chat,
-        # provide an intelligent clinical auto-response grounded in patient telemetry & discharge plan
-        if req.receiver_id == 1 and not manager.chat_clients.get(1):
+        assistant_reply_error = None
+        if recipient[1] == "doctor" and not manager.chat_clients.get(req.receiver_id):
             try:
                 triage = answer_caregiver_query(req.sender_id, req.message, db)
                 answer_text = triage.get("answer", "")
                 if answer_text:
+                    stored_answer = f"AI Assistant: {answer_text}"
                     c.execute(
                         "INSERT INTO messages (sender_id, receiver_id, message) VALUES (%s, %s, %s) RETURNING id, timestamp",
-                        (1, req.sender_id, answer_text)
+                        (req.receiver_id, req.sender_id, stored_answer)
                     )
                     auto_row = c.fetchone()
                     db.commit()
                     auto_data = {
                         "event": "chat",
                         "id": auto_row[0],
-                        "sender_id": 1,
+                        "sender_id": req.receiver_id,
                         "receiver_id": req.sender_id,
                         "message": answer_text,
                         "timestamp": str(auto_row[1]),
-                        "sender_name": "Dr. Sharma"
+                        "sender_name": "AI Assistant"
                     }
                     await manager.send_chat(req.sender_id, auto_data)
-            except Exception as ex:
-                print("Clinical auto-responder note:", ex)
+            except Exception:
+                logger.exception("Offline-doctor assistant reply failed for patient %s", req.sender_id)
+                assistant_reply_error = (
+                    "Your message was sent, but the assistant could not reply. "
+                    "Please contact the care team for help."
+                )
 
+        if assistant_reply_error:
+            msg_data["assistant_reply_error"] = assistant_reply_error
         return msg_data
     finally:
         db.close()

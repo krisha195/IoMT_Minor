@@ -27,7 +27,7 @@ class SignupRequest(BaseModel):
 class MessageRequest(BaseModel):
     sender_id: int
     receiver_id: int
-    message: str
+    message: str = Field(min_length=1, max_length=4000)
 
 class CareStatusUpdate(BaseModel):
     care_status: str
