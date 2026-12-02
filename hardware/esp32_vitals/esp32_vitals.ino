@@ -269,7 +269,8 @@ String configurationPage(const String& message = "") {
       "<label>Backend URL <input name='api_url' maxlength='159' "
       "placeholder='https://your-api.onrender.com/api/vitals' required></label><br>"
       "<label>Patient database ID <input name='patient_id' type='number' min='1' required></label><br>"
-      "<label>Device token <input name='device_token' type='password' minlength='32' maxlength='128' required></label><br>"
+      "<label>Device token (leave blank to keep the saved token) "
+      "<input name='device_token' type='password' maxlength='128'></label><br>"
       "<button type='submit'>Save and connect</button></form></body></html>"
   );
   return page;
@@ -303,6 +304,15 @@ bool runConfigurationPortal(const char* setupApName, const char* setupApPassword
     configuredApiUrl = configServer.arg("api_url");
     configuredApiUrl.trim();
     configuredDeviceToken = configServer.arg("device_token");
+    if (configuredDeviceToken.length() == 0) {
+      Preferences savedPreferences;
+      if (!savedPreferences.begin(CONFIG_NAMESPACE, false)) {
+        configServer.send(500, "text/html", configurationPage("Could not read saved device settings."));
+        return;
+      }
+      configuredDeviceToken = savedPreferences.getString("device_token", "");
+      savedPreferences.end();
+    }
     String patientIdText = configServer.arg("patient_id");
     patientIdText.trim();
 

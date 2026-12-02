@@ -75,9 +75,11 @@ For local testing, the computer running the backend and the ESP32 must be on the
 For an already configured device running the updated firmware, send `U` in the
 Serial Monitor to change only the patient ID, backend URL, and device token.
 Enter each value when prompted; the existing Wi-Fi name and password remain
-unchanged. For the deployed site, a doctor can create the one-time token with
-**Connect Sensor** on the selected patient's dashboard. Do not paste tokens
-into screenshots, source files, or chat messages.
+unchanged. In the setup portal, an empty device-token field preserves the
+currently saved token, allowing an already-provisioned device to be joined to
+Wi-Fi without reissuing its token. For the deployed site, a doctor can create a
+one-time token with **Connect Sensor** on the selected patient's dashboard.
+Do not paste tokens into screenshots, source files, or chat messages.
 
 Stop `backend/simulator.py` while validating physical readings; it sends synthetic readings to the same API. For direct Wi-Fi uploads, do not also run `hardware/serial_bridge.py`.
 

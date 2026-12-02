@@ -132,9 +132,11 @@ data.
    Send `U` to update the backend URL, patient ID, and token while preserving
    the device's saved Wi-Fi settings. Enter the HTTPS endpoint
    `https://pulsenet-api-jjxh.onrender.com/api/vitals` and the values from the
-   dashboard when prompted. Use `C` instead to open the setup Wi-Fi portal and
-   configure a different network. The device validates the HTTPS certificate;
-   older firmware must be reflashed before it can use the cloud endpoint.
+   dashboard when prompted. Use `C` to open the Wi-Fi portal when Wi-Fi is not
+   configured or needs changing; on an already-provisioned device, leaving its
+   token field blank preserves the saved token. The device validates the HTTPS
+   certificate; older firmware must be reflashed before it can use the cloud
+   endpoint.
 
 Patient uploads require a per-device token. Dashboard APIs and WebSockets
 require user authentication, and live readings are scoped to the signed-in
