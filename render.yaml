@@ -1,0 +1,41 @@
+databases:
+  - name: pulsenet-postgres
+    databaseName: pulsenet
+    plan: free
+
+services:
+  - type: web
+    name: pulsenet-backend
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pulsenet-postgres
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEVICE_TOKEN
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://pulsenet-frontend.onrender.com
+      - key: SEED_DEMO_DATA
+        value: false
+
+  - type: web
+    name: pulsenet-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        value: https://pulsenet-backend.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
