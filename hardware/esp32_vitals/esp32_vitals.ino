@@ -27,28 +27,9 @@
 Preferences pulsenetPrefs;
 String wifiSsid;
 String wifiPassword;
-String backendUrl = "https://pulsenet-backend.onrender.com/api/vitals";
+String backendUrl = "https://pulsenet-api-jjxh.onrender.com/api/vitals";
 String deviceToken;
 int PATIENT_ID = 241;
-
-// ISRG Root X1 validates Let's Encrypt certificates used by Render HTTPS.
-const char* ISRG_ROOT_X1 = R"EOF(
------BEGIN CERTIFICATE-----
-MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw
-TzELMAkGA1UEBhMCVVMxKTAnBgNVBAoTIEludGVybmV0IFNlY3VyaXR5IFJlc2Vh
-cmNoIEdyb3VwMRUwEwYDVQQDEwxJU1JHIFJvb3QgWDEwHhcNMTUwNjA0MTEwNDM4
-WhcNMzUwNjA0MTEwNDM4WjBPMQswCQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJu
-ZXQgU2VjdXJpdHkgUmVzZWFyY2ggR3JvdXAxFTATBgNVBAMTDElTUkcgUm9vdCBY
-MTCCAiIwDQYJKoZIhvcNAQEBBQADggIPADCCAgoCggIBAJl1x4DvNn2i2RzG0tK8
-2R6u2JZQx8l7Qf8dOeSxF3s5F8Yc9v1c7sJ3a4lQm6l2qv4JfX2l9b2l4cR8xVZk
-x3g7Zl3oU8w5xWZJd0tX1tGQ7nV8mN5B1j3v3jKjVvQ4zL5fGvQv3r9x6R7XlHf
-gS1g7m3f4r4e8v7k2hN3mXb1p7j6l0xVq9nK5i6m6xJqR7QmFfY0VZg7v9nS3XkP
-3f3m3L9HqP0qfK7r7x3N1l7m3f7h2v7vL1jzL9b5r7x4d3v1nN6j0m5y5j8R3p8
-m7Q2gQ7n8g3m7h2r5x6g7z6V0i4z3xv5x7f3r6l7m8j1z1v5x9i7g3t7v7n5r9
-5w9u7z3n7g1b3z5j7l9x5v7z3f9x7n5h3r1v9z7l5n3x7r9z5v7n9j3x5l7r9
-v5z7n9r3x7l5v9n3r7z5l9v7x3n5r9z7v5n3l7r9x5z7n9v3r7l5z9n7x3r5
------END CERTIFICATE-----
-)EOF";
 
 // ==================================================
 //                    ESP32 PINS

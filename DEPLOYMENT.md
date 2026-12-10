@@ -17,13 +17,11 @@ Do not commit `backend/.env`, database passwords, `SECRET_KEY`, or `DEVICE_TOKEN
 
 ## 2. Render PostgreSQL
 
-In Render, create a PostgreSQL database. Copy its **Internal Database URL** if the service is in the same Render region, or the External Database URL for cross-service access.
-
-Set the database as `DATABASE_URL` on the backend service.
+The existing database is `pulsenet-db`. Its Internal Database URL is wired to the backend as `DATABASE_URL`. The current Free plan expires on December 29, 2026; upgrade the database in Render if data must persist beyond that date.
 
 ## 3. Render Backend
 
-Create a Blueprint from the repository and `render.yaml`, or create a Python Web Service manually:
+The existing backend service is `pulsenet-backend`:
 
 - Root directory: `backend`
 - Build command: `pip install -r requirements.txt`
@@ -37,14 +35,14 @@ Environment variables:
 | `DATABASE_URL` | Render PostgreSQL connection URL |
 | `SECRET_KEY` | A long random secret |
 | `DEVICE_TOKEN` | A separate long random token for the ESP32 |
-| `CORS_ORIGINS` | `https://pulsenet-frontend.onrender.com` |
+| `CORS_ORIGINS` | `https://pulsenet-dashboard.onrender.com` |
 | `SEED_DEMO_DATA` | `false` |
 
 The existing public backend URL is `https://pulsenet-api-jjxh.onrender.com`.
 
 ## 4. Render Frontend
 
-Create a Static Site:
+The existing static site is `pulsenet-dashboard`:
 
 - Root directory: `frontend`
 - Build command: `npm ci && npm run build`
@@ -67,13 +65,13 @@ Connect the ESP32 to COM3 and open the Serial Monitor at 115200 baud. Configure 
 ```text
 WIFI your-network-name your-network-password
 SET PATIENT 241
-SET URL https://pulsenet-backend.onrender.com/api/vitals
+SET URL https://pulsenet-api-jjxh.onrender.com/api/vitals
 SET TOKEN replace-with-the-render-device-token
 ```
 
 Commands are stored in ESP32 non-volatile memory. Changing networks only requires another `WIFI` command; the public backend URL does not change.
 
-The firmware uses HTTPS certificate-bundle validation, NTP timestamps, automatic Wi-Fi reconnect, request timeouts, and a device token header.
+The firmware uses the ESP32 core's HTTPS certificate bundle, NTP timestamps, automatic Wi-Fi reconnect, request timeouts, and a device token header. The Free backend sleeps during inactivity and can take 50 seconds or more to wake; paid compute keeps it always on.
 
 Compile/upload with the DOIT ESP32 DEVKIT V1 profile.
 
