@@ -40,7 +40,7 @@ Environment variables:
 | `CORS_ORIGINS` | `https://pulsenet-frontend.onrender.com` |
 | `SEED_DEMO_DATA` | `false` |
 
-The intended public backend URL is `https://pulsenet-backend.onrender.com`.
+The existing public backend URL is `https://pulsenet-api-jjxh.onrender.com`.
 
 ## 4. Render Frontend
 
@@ -49,16 +49,16 @@ Create a Static Site:
 - Root directory: `frontend`
 - Build command: `npm ci && npm run build`
 - Publish directory: `dist`
-- Environment variable: `VITE_API_URL=https://pulsenet-backend.onrender.com`
+- Environment variable: `VITE_API_URL=https://pulsenet-api-jjxh.onrender.com`
 
 Add the SPA rewrite route:
 
 - Source: `/*`
 - Destination: `/index.html`
 
-The intended public frontend URL is `https://pulsenet-frontend.onrender.com`.
+The existing public frontend URL is `https://pulsenet-dashboard.onrender.com`.
 
-After both services receive their actual Render URLs, update `CORS_ORIGINS` on the backend and `VITE_API_URL` on the frontend if the names differ.
+If service URLs change, update `CORS_ORIGINS` on the backend and `VITE_API_URL` on the frontend.
 
 ## 5. ESP32 Configuration
 

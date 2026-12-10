@@ -1,6 +1,5 @@
 databases:
-  - name: pulsenet-postgres
-    databaseName: pulsenet
+  - name: pulsenet-db
     plan: free
 
 services:
@@ -22,19 +21,19 @@ services:
       - key: DEVICE_TOKEN
         generateValue: true
       - key: CORS_ORIGINS
-        value: https://pulsenet-frontend.onrender.com
+        value: https://pulsenet-dashboard.onrender.com
       - key: SEED_DEMO_DATA
         value: false
 
   - type: web
-    name: pulsenet-frontend
+    name: pulsenet-dashboard
     runtime: static
     rootDir: frontend
     buildCommand: npm ci && npm run build
     staticPublishPath: dist
     envVars:
       - key: VITE_API_URL
-        value: https://pulsenet-backend.onrender.com
+        value: https://pulsenet-api-jjxh.onrender.com
     routes:
       - type: rewrite
         source: /*
